@@ -186,6 +186,25 @@ the decision.
   grids have honoured it, but it was labelled only "first day of the week" -
   which leaves somebody to work out for themselves that Monday ends the week
   with the weekend and Saturday starts it with one. It now says so.
+* **An export is named after what it covers.** The filename carried the date
+  range and nothing else, so a downloads folder holding March for three
+  customers held `timetracker-2026-03-01-2026-03-31.pdf` three times over and
+  the only way to tell them apart was to open them. The customer, project or
+  assignment the filter names now goes in front of the dates, slugged so it
+  survives a file system and a mail client - and the document's own title says
+  it too, since a PDF handed to a customer with "Time report" at the top and no
+  name on it is the same problem one layer in. The most specific name wins: a
+  filter naming all three says the assignment, because repeating the customer
+  and the project places nothing the one word has not.
+* **Go to a date, from anywhere.** The day, week and month screens have each
+  carried a date jump under their heading since they were built, and no other
+  screen had one: from Entries or a report, reaching a particular day meant
+  going to a screen that had the control first. It is in the header now, beside
+  the clock and the date - which say what day it is, to its what day to look
+  at. Not on a phone: a date input and its button take a row the chrome row
+  cannot spare, 198 pixels of header becoming 240 on every screen, and the
+  three screens that are actually about a day already answer it nearer the
+  thumb.
 * **The audit trail can be read** (`/audit`, and a history panel on an entry).
   Every mutation has written a row since the first migration, in the same
   transaction as the change, and nothing in the application ever showed one:

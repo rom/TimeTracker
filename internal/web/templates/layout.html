@@ -264,6 +264,37 @@
       <span class="header-date">{{.Printer.FormatDate .Now}}</span>
     {{end}}
 
+    {{/* Go to a day, from anywhere.
+
+         The month screen has had a date jump since it was built and it was the
+         only one: reaching last Tuesday from the day screen meant pressing
+         previous five times or editing the URL. This is the same control in
+         the one place that is on every screen.
+
+         Beside the clock and the date rather than beside the search, which is
+         where it went first. Two reasons, and the second is measurable: this
+         says what day to look at and those say what day it is, which is one
+         subject; and a date input is as wide as a date, so next to the search
+         box it pushed the mark onto a row of its own and cost the header forty
+         pixels on every screen.
+
+         A client is left out, as they are from the day screen itself: they
+         have one listing and no days to go to. */}}
+    {{if not .IsClient}}
+      <form class="topbar-goto" method="get" action="/today">
+        <label>
+          <span class="visually-hidden">{{.T "nav.goto"}}</span>
+          <input type="date" name="date" value="{{date .Now}}"
+                 aria-label="{{.T "nav.goto"}}">
+        </label>
+        {{/* A submit button, because a date input does not submit on change
+             without script, and a control that needs script to work is not a
+             control. With script it submits as soon as a date is picked and
+             the button is never needed, which is why it is quiet and small. */}}
+        <button type="submit" class="btn btn-quiet btn-small">{{.T "action.goto"}}</button>
+      </form>
+    {{end}}
+
     <span class="whoami" title="{{.T "nav.signedin"}}">{{.User.DisplayName}}</span>
 
     {{if .ServerMode}}

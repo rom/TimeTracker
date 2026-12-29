@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/rom/timetracker/internal/auth"
 	"github.com/rom/timetracker/internal/domain"
@@ -35,6 +36,7 @@ func (s *Server) handleExportPreview(w http.ResponseWriter, r *http.Request) {
 	data.Title = data.Printer.T("export.preview.title")
 
 	filter, form := s.entryFilter(r)
+	s.nameTheScope(r, &form)
 	data.Filter = form
 
 	preview, err := s.svc.PreviewExport(r.Context(), filter)
@@ -69,6 +71,7 @@ func (s *Server) handleExportView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	filter, form := s.entryFilter(r)
+	s.nameTheScope(r, &form)
 	// As the download: the filter, never the page.
 	filter.Limit, filter.Offset = 0, 0
 
@@ -157,13 +160,59 @@ var maxViewedExportRows = 5000
 // the inline view cannot disagree about the period they cover.
 func (s *Server) exportMeta(form entryFilterForm, filter service.EntryFilter,
 	user domain.User) export.Meta {
+	title := fmt.Sprintf("Time report %s to %s", form.From, form.To)
+	if scope := form.scopeName(); scope != "" {
+		title = fmt.Sprintf("%s · %s to %s", scope, form.From, form.To)
+	}
 	return export.Meta{
-		Title:       fmt.Sprintf("Time report %s to %s", form.From, form.To),
+		Title:       title,
 		GeneratedAt: s.svc.Now().UTC(),
 		From:        filter.From,
 		To:          filter.To,
 		TimeZone:    user.TimeZone,
 		User:        user.DisplayName,
+	}
+}
+
+// scopeName is what the filter narrows to, in words, or empty for everything.
+//
+// Most specific wins and the wider names are left off: "Acme / Migration" says
+// where it sits without repeating the customer in a filename that also names
+// the project. The names are filled in by nameTheScope, from the ids the
+// filter carries.
+func (f entryFilterForm) scopeName() string {
+	switch {
+	case f.AssignmentName != "":
+		return f.AssignmentName
+	case f.ProjectName != "":
+		return f.ProjectName
+	case f.CustomerName != "":
+		return f.CustomerName
+	}
+	return ""
+}
+
+// nameTheScope fills in the names of whatever the filter narrows to.
+//
+// Through the service, so a filter naming a customer the actor may not see
+// produces no name rather than leaking one. A lookup that fails is left empty
+// rather than refused: an export is about the entries, and a missing word in
+// its filename is not a reason to withhold the file.
+func (s *Server) nameTheScope(r *http.Request, form *entryFilterForm) {
+	if form.CustomerID != 0 {
+		if customer, err := s.svc.Customer(r.Context(), form.CustomerID); err == nil {
+			form.CustomerName = customer.Name
+		}
+	}
+	if form.ProjectID != 0 {
+		if project, err := s.svc.Project(r.Context(), form.ProjectID); err == nil {
+			form.ProjectName = project.Name
+		}
+	}
+	if form.AssignmentID != 0 {
+		if assignment, err := s.svc.Assignment(r.Context(), form.AssignmentID); err == nil {
+			form.AssignmentName = assignment.Name
+		}
 	}
 }
 
@@ -179,6 +228,7 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	filter, form := s.entryFilter(r)
+	s.nameTheScope(r, &form)
 
 	// An export covers the filter, never the page. The screen shows fifty rows
 	// at a time and the download shows all of them - and until this line existed
@@ -277,8 +327,48 @@ func (s *Server) writeCollectedExport(w http.ResponseWriter, r *http.Request,
 var maxCollectedExportRows = 50_000
 
 // exportFilename names the download.
+// exportFilename names the download after what is in it.
+//
+// The date range alone was not enough to tell two files apart: a folder of
+// downloads held timetracker-2026-03-01-2026-03-31.pdf three times over,
+// one per customer, and the only way to know which was which was to open
+// them. The customer, project or assignment the filter names goes in front of
+// the dates, slugged so it survives a file system and a mail client.
 func exportFilename(form entryFilterForm, format export.Format) string {
+	if scope := slugForFilename(form.scopeName()); scope != "" {
+		return fmt.Sprintf("timetracker-%s-%s-%s.%s", scope, form.From, form.To, format)
+	}
 	return fmt.Sprintf("timetracker-%s-%s.%s", form.From, form.To, format)
+}
+
+// slugForFilename reduces a customer or project name to something safe to put
+// in a filename on any of the three platforms this runs on.
+//
+// Letters and digits survive, everything else becomes a single hyphen, and the
+// result is cut to a length that leaves room for the dates and the extension.
+// Deliberately ASCII-only on the way out is NOT the rule - a Swedish customer
+// is called Åkesson and should be able to recognise their own export - but a
+// slash, a colon or a quote in a name is a filename that breaks a download on
+// Windows, so those go.
+func slugForFilename(name string) string {
+	const maxRunes = 40
+
+	var out []rune
+	lastHyphen := true // leading hyphens are suppressed
+	for _, r := range name {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			out = append(out, unicode.ToLower(r))
+			lastHyphen = false
+		case !lastHyphen:
+			out = append(out, '-')
+			lastHyphen = true
+		}
+		if len(out) >= maxRunes {
+			break
+		}
+	}
+	return strings.Trim(string(out), "-")
 }
 
 // PreviewURL is the link to the preview of this filter's export, carrying the

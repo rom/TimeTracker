@@ -637,7 +637,13 @@ type entryFilterForm struct {
 	CustomerID   int64
 	ProjectID    int64
 	AssignmentID int64
-	BillableOnly bool
+	// The names behind those ids, filled in by nameTheScope where the filter
+	// narrows to one. They reach the export's title and its filename, so a
+	// folder of downloads says which customer each one is about.
+	CustomerName   string
+	ProjectName    string
+	AssignmentName string
+	BillableOnly   bool
 	// Tags and Query drive the search box; UseRegexp switches it from substring
 	// to regular expression. Kind narrows to work, overtime or travel.
 	Tags      string
