@@ -75,7 +75,7 @@ Cross-cutting, imported by any layer, importing none of them:
 | `internal/config` | flags, environment, config file, defaults, validation |
 | `internal/logging` | `slog` setup, rsyslog handler, redaction |
 | `internal/auth` | identity resolution, sessions, password hashing, OIDC, `Can()` |
-| `internal/export` | CSV, JSON, PDF, DOCX writers over one `Report` value |
+| `internal/export` | CSV, JSON, PDF, DOCX and XLSX writers over one `Report` value |
 | `internal/blob` | content-addressed attachment store |
 | `internal/timeutil` | UTC/local conversion, week boundaries, rounding rules |
 
@@ -291,7 +291,7 @@ What is described above is the target architecture. As of the current release:
 | Server mode (auth, RBAC, sessions, rsyslog) | implemented; TOTP and API tokens deferred |
 | Concurrent timers, dual totals, gap detection | implemented |
 | Billing: layered rates, rounding, per-entry snapshot | implemented, including the person-on-project level and inheritance from the customer |
-| CSV, JSON, PDF and DOCX export | implemented; the PDF cross-reference table is verified by an independent parse in the tests |
+| CSV, JSON, PDF, DOCX and XLSX export | implemented; the PDF cross-reference table and the XLSX package are verified by an independent parse in the tests, and the workbook is opened in LibreOffice before release |
 | Attachments, expenses, proxy entries | implemented |
 | Weekly submit, approve, reject, reopen; period locking | implemented |
 | Editing a recorded entry | implemented, audited with the previous value |

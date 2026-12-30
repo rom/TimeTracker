@@ -415,7 +415,12 @@ read of that directory is administrative now.
 Some things automation cannot honestly settle, checked before each release:
 
 * Generated DOCX opened in **Microsoft Word** and **LibreOffice Writer**; PDF in at
-  least two viewers.
+  least two viewers; XLSX in **Microsoft Excel** and **LibreOffice Calc**. For the
+  workbook, check what the Go tests cannot: that the date column sorts as dates
+  rather than as text, that the Hours column sums, and that the filter on the
+  header row does not swallow the totals beneath it. The tests assert the
+  package's structure and the type of each cell; Excel is stricter than any of
+  that and is the one that decides.
 * Every screen at 360, 390, 768, 1024 and 1280 pixels wide, checking that none
   of them scrolls sideways. The structure that makes this true — the rows that
   wrap, and the scroll container every table sits in — is asserted in Go, but

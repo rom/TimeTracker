@@ -28,7 +28,8 @@ type Format string
 
 // The five encodings, named by who reads them.
 const (
-	FormatCSV  Format = "csv"  // a spreadsheet
+	FormatCSV  Format = "csv"  // anything that reads text
+	FormatXLSX Format = "xlsx" // a spreadsheet, with the figures as figures
 	FormatJSON Format = "json" // a machine
 	FormatPDF  Format = "pdf"  // a client, as a document that looks the same everywhere
 	FormatDOCX Format = "docx" // a client who will edit it
@@ -38,16 +39,19 @@ const (
 // Formats lists every encoding, in the order they are offered.
 //
 // The order is by what somebody reaches for: the two a client receives, then
-// the one that goes into a ticket or an email, then the two a machine consumes.
-// It is a single list so that adding a format cannot leave the interface
-// offering four of them and the router accepting five.
-var Formats = []Format{FormatPDF, FormatDOCX, FormatMD, FormatCSV, FormatJSON}
+// the one that goes into a ticket or an email, then the spreadsheet, then the
+// two that are read by something rather than someone. It is a single list so
+// that adding a format cannot leave the interface offering four of them and
+// the router accepting five.
+var Formats = []Format{FormatPDF, FormatDOCX, FormatMD, FormatXLSX, FormatCSV, FormatJSON}
 
 // ContentType returns the MIME type a format is served as.
 func (f Format) ContentType() string {
 	switch f {
 	case FormatCSV:
 		return "text/csv; charset=utf-8"
+	case FormatXLSX:
+		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 	case FormatJSON:
 		return "application/json; charset=utf-8"
 	case FormatPDF:
@@ -70,6 +74,8 @@ func (f Format) Write(w io.Writer, report Report) error {
 	switch f {
 	case FormatCSV:
 		return WriteCSV(w, report)
+	case FormatXLSX:
+		return WriteXLSX(w, report)
 	case FormatJSON:
 		return WriteJSON(w, report)
 	case FormatPDF:
@@ -101,6 +107,10 @@ func (f Format) Label() string {
 	switch f {
 	case FormatMD:
 		return "Markdown"
+	case FormatXLSX:
+		// Excel rather than XLSX, because that is what people call it and the
+		// button is read by people. The extension still says xlsx.
+		return "Excel"
 	default:
 		return strings.ToUpper(string(f))
 	}

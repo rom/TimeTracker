@@ -186,6 +186,23 @@ the decision.
   grids have honoured it, but it was labelled only "first day of the week" -
   which leaves somebody to work out for themselves that Monday ends the week
   with the weekend and Saturday starts it with one. It now says so.
+* **Export to a spreadsheet** (`.xlsx`). CSV was the spreadsheet format and it
+  is not one: "7,5" and "1 250,00 SEK" become a column of text the moment a
+  Swedish Excel opens an English export, and the afternoon spent retyping it is
+  the reason people stop exporting. A workbook carries its figures as figures -
+  a date as a date serial, a time as a time, a duration as a number, money as a
+  number of units, billable as a real boolean a filter understands - so a pivot
+  table over the result works without anybody touching a column. The header row
+  is bold, the columns are sized, and an autofilter covers the entries and stops
+  short of the totals so filtering cannot hide them.
+
+  Written by hand like the `.docx` beside it, from `archive/zip` and
+  `encoding/xml`: a library is the obvious alternative and is refused for the
+  reason [ADR-0007](adr/0007-pure-go-document-generation.md) gives. Dates count
+  from 1899-12-30, which absorbs the leap day Lotus 1-2-3 invented in 1900 and
+  every spreadsheet since has reproduced; getting that wrong puts every date a
+  day out, so the arithmetic has its own test against known serials. Verified by
+  two independent readers, and opened in LibreOffice Calc.
 * **An export is named after what it covers.** The filename carried the date
   range and nothing else, so a downloads folder holding March for three
   customers held `timetracker-2026-03-01-2026-03-31.pdf` three times over and

@@ -28,7 +28,7 @@ Status legend: **A** = accepted, **P** = proposed, **R** = retired.
 | [ASR-004](#asr-004) | Flexibility | One codebase serves local single-user and shared server use | A |
 | [ASR-005](#asr-005) | Security | Authentication and authorisation in server mode | A |
 | [ASR-006](#asr-006) | Auditability | Every mutating action is attributable and logged | A |
-| [ASR-007](#asr-007) | Interoperability | Exports to PDF, CSV, DOCX and JSON | A |
+| [ASR-007](#asr-007) | Interoperability | Exports to PDF, CSV, XLSX, DOCX and JSON | A |
 | [ASR-008](#asr-008) | Integrity | Time attributed to a person requires that person's consent | A |
 | [ASR-009](#asr-009) | Accessibility | Multiple themes incl. a high-contrast theme | A |
 | [ASR-010](#asr-010) | Durability | User data survives upgrades and is recoverable | A |
@@ -183,16 +183,19 @@ handlers.
 ---
 
 ### ASR-007
-**Exports to PDF, DOCX, Markdown, CSV and JSON.**
+**Exports to PDF, DOCX, Markdown, XLSX, CSV and JSON.**
 
 *Quality attribute:* Interoperability
 
-*Requirement:* Any report must be exportable in all five formats without external
+*Requirement:* Any report must be exportable in all six formats without external
 tooling, and each must be reachable from the screen it is generated from.
 
 *Fit criterion:* Each format is produced by pure Go code with no subprocess and no
 headless browser. Generated files open without warnings in Excel/LibreOffice Calc
-(CSV), Word/LibreOffice Writer (DOCX) and a standards-compliant PDF viewer. JSON
+(CSV and XLSX), Word/LibreOffice Writer (DOCX) and a standards-compliant PDF viewer.
+A workbook must carry its figures as figures - a date as a date serial, a duration
+as a number, money as a number of units - because a spreadsheet whose columns are
+text is a CSV with extra steps. JSON
 validates against a documented schema. Markdown renders as a table and remains
 aligned as plain source. The offered list and the writer dispatch come from one
 slice, and a test walks it: a format that can be clicked and not produced is the
