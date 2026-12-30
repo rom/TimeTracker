@@ -186,6 +186,34 @@ the decision.
   grids have honoured it, but it was labelled only "first day of the week" -
   which leaves somebody to work out for themselves that Monday ends the week
   with the weekend and Saturday starts it with one. It now says so.
+* **Time can be recorded for a colleague, and it counts at once**
+  ([ADR-0041](adr/0041-time-recorded-for-a-colleague-counts-at-once.md),
+  superseding [ADR-0005](adr/0005-proxy-time-entry.md); ASR-008 is changed
+  rather than left asserting something untrue).
+
+  The machinery had been there since the beginning and was unreachable: the
+  service recorded time in somebody else's name, the authoriser had its own
+  action for it, the inbox accepted and rejected it, the behaviour was
+  thoroughly tested - and **no template in the application ever posted
+  `on_behalf_of`**. The consent step protected nobody, because the feature it
+  guarded could not be used.
+
+  There is a picker on the day screen now, offering exactly the people the
+  actor shares a project with, and nothing in a one-person instance rather than
+  an empty select. The entry counts immediately: it is in the colleague's day,
+  their week, their timesheet and the invoice, with no acceptance step.
+
+  What replaces consent is attribution, which was always there and is now the
+  whole of it: both names are on the entry and in the audit row, the screen
+  says who recorded it, and it is the subject's to correct or delete. The
+  labour-law exposure ADR-0005 named is now accepted rather than mitigated, and
+  that ADR's reasoning is kept in place rather than deleted, because it is the
+  record of what was given up.
+
+  **An expense recorded for a colleague still waits for them to accept it.**
+  The asymmetry is deliberate: time is a record of work somebody did, and a
+  claim is a request for money owed to them. The expense form had no picker
+  either, so it has one too - which is what keeps the inbox reachable at all.
 * **A fee can be charged on a customer or a project**
   ([ADR-0040](adr/0040-a-fee-is-not-an-hour.md), migration `0022_fees.sql`). A
   retainer, a fixed deliverable, a licence re-charged to the client: money with

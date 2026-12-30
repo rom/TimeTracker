@@ -317,6 +317,26 @@
            somebody touches the box, and with no script the assignment's own
            default decides, which is what the timer and quick-add have always
            done. */}}
+      {{/* Whose time this is.
+
+           Shown only when there is somebody to choose: a one-person instance,
+           or a member who shares no project, gets no picker rather than an
+           empty one.
+
+           Time recorded for a colleague counts at once (ADR-0041, superseding
+           ADR-0005, which held it pending until they accepted). Both names
+           stay on the entry and in the audit trail, and it is theirs to
+           correct - which is what is left of the consent that used to be
+           required, and is said plainly in the help text rather than left to
+           be discovered. */}}
+      {{if .Colleagues}}
+        <select name="on_behalf_of" aria-label="{{.T "entry.forwhom"}}">
+          <option value="">{{.T "entry.formyself"}}</option>
+          {{range .Colleagues}}
+            <option value="{{.ID}}">{{$.T "entry.forcolleague" .DisplayName}}</option>
+          {{end}}
+        </select>
+      {{end}}
       <input type="hidden" name="billable_source" value="assignment">
       <label class="inline-check">
         <input type="checkbox" name="billable" data-billable-box> {{.T "entry.billable"}}

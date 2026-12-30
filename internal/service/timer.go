@@ -298,16 +298,23 @@ func (s *Service) prepareEntry(ctx context.Context, in EntryInput) (domain.TimeE
 		return domain.TimeEntry{}, domain.Assignment{}, err
 	}
 
-	// Whose time is this? Proxy entries name a different subject, and are subject
-	// to a different permission and a different starting status.
+	// Whose time is this? Time recorded for a colleague names a different
+	// subject and asks a different permission.
+	//
+	// It counts at once. It did not until ADR-0041 superseded ADR-0005, which
+	// held it pending until the subject accepted it: the comment that used to
+	// be here said "time recorded in someone else's name does not count until
+	// they accept it", and that is no longer the rule. What is kept is
+	// everything that can be kept beside the new one - entered_by is stored
+	// and shown on the entry, the audit row names both people, and the
+	// subject is told on their own inbox. See
+	// docs/adr/0041-time-recorded-for-a-colleague-counts-at-once.md for what
+	// was given up and why.
 	subjectID := actor.ID
 	status := domain.StatusConfirmed
 	action := auth.ActionCreate
 	if in.OnBehalfOf != 0 && in.OnBehalfOf != actor.ID {
 		subjectID = in.OnBehalfOf
-		// Time recorded in someone else's name does not count until they accept
-		// it. See docs/adr/0005-proxy-time-entry.md.
-		status = domain.StatusPending
 		action = auth.ActionProxy
 	}
 

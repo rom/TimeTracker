@@ -58,6 +58,22 @@
     </label>
     <input type="number" name="markup" min="0" max="1000" placeholder="0" size="4"
            aria-label="{{.T "expenses.markup"}}">
+    {{/* Whose claim this is.
+
+         Unlike time, an expense recorded in somebody's name still waits for
+         them to accept it (ADR-0041). The asymmetry is deliberate: time is a
+         record of work somebody did, and a claim is a request for money owed
+         to them - putting one in their name without asking is a different
+         thing from writing down an afternoon they worked. */}}
+    {{if .Colleagues}}
+      <select name="on_behalf_of" aria-label="{{.T "expenses.forwhom"}}">
+        <option value="">{{.T "expenses.formyself"}}</option>
+        {{range .Colleagues}}
+          <option value="{{.ID}}">{{$.T "expenses.forcolleague" .DisplayName}}</option>
+        {{end}}
+      </select>
+    {{end}}
+
     <button type="submit" class="btn btn-primary">{{.T "expenses.add"}}</button>
   </form>
   <p class="field-help" id="quantity-help">{{.T "expense.quantity.help"}}</p>

@@ -181,6 +181,11 @@ type pageData struct {
 	ImportPreview       *service.ImportPreview
 	ImportCreateMissing bool
 
+	// Colleagues are the people the actor may record time or an expense for.
+	// Empty when there is nobody - a one-person instance, or a member on no
+	// shared project - and the forms leave the picker out entirely then.
+	Colleagues []domain.User
+
 	// The audit trail. Trail is one record's history, shown beside it; Audit
 	// is the instance's, which is a screen of its own and administration.
 	Trail []service.AuditEvent
@@ -533,6 +538,10 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// Who this person may record time for. Best-effort: a picker that could
+	// not be built is a reason to show the form without it rather than to
+	// refuse the screen.
+	data.Colleagues, _ = s.svc.Colleagues(r.Context())
 
 	s.render(w, r, "page_today.html", data)
 }

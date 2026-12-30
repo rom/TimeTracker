@@ -544,6 +544,11 @@ func TestBothSweepsCoverTheSameSurface(t *testing.T) {
 		// billing runs. The bounds are asserted in fees_test.go.
 		"Fees": true, "Fee": true, "RecordFee": true,
 		"UpdateFee": true, "DeleteFee": true,
+		// Who the actor shares a project with, which IS the scope: the query
+		// asks the membership table exactly the question this sweep would ask
+		// of it. That it offers nobody outside those projects, and never the
+		// actor themselves, is asserted in proxy_test.go.
+		"Colleagues":    true,
 		"ReindexSearch": true, "SaveContractTerms": true,
 		"DeleteContractTerms": true, "SaveRoutine": true, "DeleteRoutine": true,
 		"ApplyRoutine": true, "ApplyAllRoutines": true, "CopyDay": true,

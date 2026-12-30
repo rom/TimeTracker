@@ -43,8 +43,13 @@ const (
 	ActionManage Action = "manage"
 	// ActionViewMoney gates rates and amounts, which not every role may see.
 	ActionViewMoney Action = "view_money"
-	// ActionProxy is recording time on behalf of another user. It only ever
-	// creates a pending proposal; it never confirms anything.
+	// ActionProxy is recording time on behalf of another user.
+	//
+	// It used to create only a pending proposal. It no longer does: such time
+	// counts at once (ADR-0041, superseding ADR-0005). The action is still its
+	// own, and still bounded to a shared project, because writing into
+	// somebody else's timesheet is a different power from writing into your
+	// own - more so now that it takes effect immediately.
 	ActionProxy Action = "proxy"
 	// ActionApprove is deciding on submitted timesheets.
 	ActionApprove Action = "approve"

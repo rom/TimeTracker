@@ -557,15 +557,11 @@ func TestADecidedProposalCannotBeDecidedAgain(t *testing.T) {
 		t.Fatalf("read project: %v", err)
 	}
 
-	end := time.Date(2026, 3, 16, 11, 0, 0, 0, time.UTC)
-	entry, err := f.svc.CreateEntry(f.ctx, EntryInput{
-		AssignmentID: assignment.ID,
-		StartedAt:    time.Date(2026, 3, 16, 9, 0, 0, 0, time.UTC),
-		EndedAt:      &end, OnBehalfOf: colleague.ID,
-	})
-	if err != nil {
-		t.Fatalf("propose time: %v", err)
-	}
+	// Stored pending directly: time recorded for a colleague counts at once
+	// now (ADR-0041), and what this test is about is the decision path, which
+	// still has to work for entries from before that change.
+	entry := f.pendingFor(t, assignment.ID, colleague.ID,
+		time.Date(2026, 3, 16, 9, 0, 0, 0, time.UTC))
 	expense, err := f.svc.CreateExpense(f.ctx, ExpenseInput{
 		ProjectID: project.ID, SpentOn: "2026-03-16", Category: "travel",
 		Description: "Taxi", Amount: "100", OnBehalfOf: colleague.ID,

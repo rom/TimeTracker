@@ -162,43 +162,37 @@ func TestVoidingARunReleasesItsTimeAndKeepsTheRecord(t *testing.T) {
 	}
 }
 
-// Nothing unaccepted reaches an invoice: a proposal waiting on its subject and
-// an hour flagged for review are both excluded, which is ASR-008 at the point
-// it matters most.
-func TestAProposalNobodyAcceptedIsNotBilled(t *testing.T) {
+// Nothing unaccepted reaches an invoice: an entry waiting on a decision and an
+// hour flagged for review are both excluded, which is ASR-008 at the point it
+// matters most.
+//
+// Time recorded for a colleague no longer waits on anything (ADR-0041), so the
+// pending entry here is stored directly - as a database upgraded from before
+// that change can hold. The rule still has to hold for those: an entry nobody
+// has decided on must not turn up on an invoice because the path that created
+// it went away.
+func TestAnUndecidedEntryIsNotBilled(t *testing.T) {
 	f := newFixture(t)
 
-	colleague, err := f.db.CreateUser(f.ctx, domain.User{
-		DisplayName: "Colleague", Role: domain.RoleMember,
-		TimeZone: "UTC", Theme: "light", Active: true,
-	})
-	if err != nil {
-		t.Fatalf("create colleague: %v", err)
-	}
-
-	// Time recorded for somebody else is a proposal until they accept it.
-	// Through the server-mode authoriser, because local mode has nobody to
-	// propose to and refuses outright.
-	office, ctx := officeContext(t, f)
-	if _, err := office.CreateEntry(ctx, EntryInput{
-		AssignmentID:    f.assignment.ID,
+	if _, err := f.db.CreateEntry(f.ctx, domain.TimeEntry{
+		UserID: f.user.ID, EnteredBy: f.user.ID, AssignmentID: f.assignment.ID,
 		StartedAt:       time.Date(2026, 3, 10, 9, 0, 0, 0, time.UTC),
-		DurationSeconds: 3600, Note: "On their behalf",
-		Billable:   true,
-		OnBehalfOf: colleague.ID,
+		DurationSeconds: 3600, Note: "Waiting on a decision",
+		Billable: true, Status: domain.StatusPending, TimeZone: "UTC",
+		BillableSeconds: 3600, AmountMinor: 125000, Currency: "SEK",
 	}); err != nil {
-		t.Fatalf("proxy entry: %v", err)
+		t.Fatalf("store a pending entry: %v", err)
 	}
 
-	candidates, err := office.BillingCandidatesFor(ctx, f.customer(t),
+	candidates, err := f.svc.BillingCandidatesFor(f.ctx, f.customer(t),
 		time.Date(2026, 3, 9, 0, 0, 0, 0, time.UTC),
 		time.Date(2026, 3, 15, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatalf("candidates: %v", err)
 	}
 	if len(candidates.Entries) != 0 {
-		t.Errorf("%d entries offered for billing, want 0: a proposal nobody "+
-			"has accepted is not billable time", len(candidates.Entries))
+		t.Errorf("%d entries offered for billing, want 0: an entry nobody has "+
+			"decided on is not billable time", len(candidates.Entries))
 	}
 }
 

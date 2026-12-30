@@ -1,8 +1,14 @@
 # ADR-0005: Proxy entries require the subject's confirmation
 
-* **Status:** accepted
+* **Status:** superseded by [ADR-0041](0041-time-recorded-for-a-colleague-counts-at-once.md)
 * **Date:** 2026-08-18
 * **Addresses:** ASR-008, ASR-006
+
+> **Superseded on 2026-12-30.** Time recorded for a colleague now counts
+> immediately; it is no longer held pending until the subject accepts it. The
+> reasoning below is kept because it is the record of what was given up — read
+> [ADR-0041](0041-time-recorded-for-a-colleague-counts-at-once.md) for what
+> replaced it and which parts of this decision survive.
 
 ## Context
 

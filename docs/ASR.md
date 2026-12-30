@@ -29,7 +29,7 @@ Status legend: **A** = accepted, **P** = proposed, **R** = retired.
 | [ASR-005](#asr-005) | Security | Authentication and authorisation in server mode | A |
 | [ASR-006](#asr-006) | Auditability | Every mutating action is attributable and logged | A |
 | [ASR-007](#asr-007) | Interoperability | Exports to PDF, CSV, XLSX, DOCX and JSON | A |
-| [ASR-008](#asr-008) | Integrity | Time attributed to a person requires that person's consent | A |
+| [ASR-008](#asr-008) | Integrity | Time attributed to a person is always attributable to its author | A |
 | [ASR-009](#asr-009) | Accessibility | Multiple themes incl. a high-contrast theme | A |
 | [ASR-010](#asr-010) | Durability | User data survives upgrades and is recoverable | A |
 | [ASR-011](#asr-011) | Maintainability | Code is readable by a human unfamiliar with it | A |
@@ -209,23 +209,40 @@ LaTeX, wkhtmltopdf or headless Chrome would violate ASR-003.
 ---
 
 ### ASR-008
-**Time attributed to a person requires that person's consent.**
+**Time attributed to a person is always attributable to its author.**
+
+> **Changed on 2026-12-30.** This requirement used to read *"Time attributed to
+> a person requires that person's consent"*, and the consent was structural: a
+> proxy entry stayed `pending` until the subject accepted it. That is no longer
+> true. The requirement has been weakened deliberately, by a decision recorded
+> in [ADR-0041](adr/0041-time-recorded-for-a-colleague-counts-at-once.md),
+> which also states the labour-law exposure now accepted. The wording here is
+> changed rather than left asserting something the application does not do.
 
 *Quality attribute:* Integrity / Compliance
 
-*Requirement:* A user may record time on behalf of a colleague, but such an entry
-must not count as that colleague's hours until the colleague accepts it.
+*Requirement:* A user may record time on behalf of a colleague they share a
+project with. Such an entry counts immediately, and must permanently record both
+whose time it is and who wrote it down — on the entry, in the audit trail, and
+on every screen that shows it.
 
-*Fit criterion:* A proxy-created entry is stored with status `pending`, an
-`entered_by` distinct from `user_id`, and is excluded from all billing and reporting
-totals for the subject until they accept it. Rejection is recorded, not silently
-discarded.
+*Fit criterion:* An entry recorded for a colleague is stored with `entered_by`
+distinct from `user_id`, both persisted and never collapsed; its audit row names
+both; the entry screen shows the author; and the subject can correct or delete
+it as their own. The picker offers only people the actor shares a project with,
+and the authoriser refuses the rest. An expense recorded for a colleague is
+*not* covered by this: it stays `pending` until they accept it, because a claim
+for money owed to somebody is a different act from a record of work they did.
 
-*Rationale:* Recording hours in someone else's name without their agreement is a
-labour-law and trust problem in most jurisdictions. Making consent structural rather
-than procedural keeps it from being bypassed by a UI shortcut.
+*Rationale:* Recording hours in someone else's name without their agreement
+remains a labour-law and trust problem in some jurisdictions, and the cost of
+dropping consent is accepted knowingly rather than overlooked — see ADR-0041's
+consequences. What is kept is the half that makes it answerable: no hour can
+appear in somebody's week without the application being able to say who put it
+there.
 
-*Addressed by:* [ADR-0005](adr/0005-proxy-time-entry.md)
+*Addressed by:* [ADR-0041](adr/0041-time-recorded-for-a-colleague-counts-at-once.md),
+superseding [ADR-0005](adr/0005-proxy-time-entry.md)
 
 ---
 
