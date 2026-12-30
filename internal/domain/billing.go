@@ -30,9 +30,15 @@ type BillingRun struct {
 	Currency        string
 	EntryCount      int
 	BillableSeconds int64
-	AmountMinor     int64
-	CreatedBy       int64
-	CreatedAt       time.Time
+	// AmountMinor is the invoice total: the hours plus the fees. FeeCount and
+	// FeesMinor keep the second half legible on its own, because "what did we
+	// charge beyond the hours" is a question somebody asks of an invoice and
+	// a single total cannot answer.
+	AmountMinor int64
+	FeeCount    int
+	FeesMinor   int64
+	CreatedBy   int64
+	CreatedAt   time.Time
 	// VoidedAt is zero until the run is cancelled. Voiding releases the
 	// entries, which become unbilled again.
 	VoidedAt time.Time

@@ -352,6 +352,17 @@ func templateFuncs() template.FuncMap {
 			return ((percent + 2) / 5) * 5
 		},
 		// money renders minor units as a decimal string.
+		// majorUnits renders minor units for a form field: 50000 becomes
+		// "500.00". Not money() beside it, which renders for reading and adds
+		// a currency and a thousands separator - a form field has to round
+		// trip through the parser that reads it back.
+		"majorUnits": func(minor int64) string {
+			negative := ""
+			if minor < 0 {
+				negative, minor = "-", -minor
+			}
+			return fmt.Sprintf("%s%d.%02d", negative, minor/100, minor%100)
+		},
 		"money": func(minor int64, currency string) string {
 			return domain.NewMoney(minor, currency).String()
 		},

@@ -192,8 +192,14 @@ type pageData struct {
 	// on its own.
 	BillingCandidates *service.BillingCandidates
 	BillingRuns       []domain.BillingRun
-	BillingFrom       string
-	BillingTo         string
+	// Fees are what is charged beyond the hours, shown on the same screen
+	// because that is where they are read: raising an invoice means the time
+	// and the retainer together.
+	Fees []domain.Fee
+	// EditingFee is the one the form at the top is correcting, if any.
+	EditingFee  *domain.Fee
+	BillingFrom string
+	BillingTo   string
 
 	// Calendar import. CalendarFile carries the uploaded text back to the
 	// commit step so the file does not have to be found twice.

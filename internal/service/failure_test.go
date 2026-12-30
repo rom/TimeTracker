@@ -253,9 +253,25 @@ func TestEveryServiceMethodReportsADeadDatabase(t *testing.T) {
 			})
 			return err
 		},
-		"VoidBillingRun":    func() error { return svc.VoidBillingRun(ctx, 1) },
-		"BillingRuns":       func() error { _, err := svc.BillingRuns(ctx, 0, 20); return err },
-		"AuditLog":          func() error { _, err := svc.AuditLog(ctx, AuditQuery{}); return err },
+		"VoidBillingRun": func() error { return svc.VoidBillingRun(ctx, 1) },
+		"BillingRuns":    func() error { _, err := svc.BillingRuns(ctx, 0, 20); return err },
+		"AuditLog":       func() error { _, err := svc.AuditLog(ctx, AuditQuery{}); return err },
+		"Fees":           func() error { _, err := svc.Fees(ctx, FeeQuery{}); return err },
+		"Fee":            func() error { _, err := svc.Fee(ctx, 1); return err },
+		"RecordFee": func() error {
+			_, err := svc.RecordFee(ctx, FeeInput{
+				CustomerID: f.customerID, ChargedOn: "2026-03-01",
+				AmountMinor: 50000, Currency: "SEK",
+			})
+			return err
+		},
+		"UpdateFee": func() error {
+			_, err := svc.UpdateFee(ctx, 1, FeeInput{
+				ChargedOn: "2026-03-01", AmountMinor: 60000, Currency: "SEK",
+			})
+			return err
+		},
+		"DeleteFee":         func() error { return svc.DeleteFee(ctx, 1) },
 		"BillingRun":        func() error { _, _, err := svc.BillingRun(ctx, 1); return err },
 		"BillingRunSummary": func() error { _, err := svc.BillingRunSummary(ctx, 1); return err },
 		"ParseQuickAdd":     func() error { _, err := svc.ParseQuickAdd(ctx, "2h Development"); return err },

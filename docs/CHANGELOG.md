@@ -186,6 +186,31 @@ the decision.
   grids have honoured it, but it was labelled only "first day of the week" -
   which leaves somebody to work out for themselves that Monday ends the week
   with the weekend and Saturday starts it with one. It now says so.
+* **A fee can be charged on a customer or a project**
+  ([ADR-0040](adr/0040-a-fee-is-not-an-hour.md), migration `0022_fees.sql`). A
+  retainer, a fixed deliverable, a licence re-charged to the client: money with
+  no hours behind it. Until now the only way to put one on an invoice was to
+  record it as an expense, which is the wrong record twice over - an expense is
+  a cost somebody incurred and may be owed back, and it lands in the expense
+  reports where it makes every figure about what the work cost wrong by the
+  size of the fee.
+
+  It is charged **alongside** the hours rather than instead of them: the
+  engagement is still billed for its time and this is on top. A fee belongs to
+  a customer or to one of its projects, never both and never neither, which the
+  schema enforces rather than only the Go. It is dated, because "500 a month
+  from March" is three rows by May and a standing row edited in place would
+  silently restate what was already invoiced. A negative fee is a credit, and
+  is allowed - refusing one would mean the only way to correct an over-charge
+  is to delete the record of it.
+
+  It goes on the same billing run as the time: the same stamping, the same
+  all-or-nothing, the same release when a run is voided. The run's total is the
+  invoice total and the fee half is stored beside it, because "how much of that
+  was the retainer" is the first question asked of an invoice months later. The
+  billing screen shows the hours, the fees and the total as three figures for
+  the same reason. A month with a retainer and no hours is now an invoice,
+  which it was not.
 * **Export to a spreadsheet** (`.xlsx`). CSV was the spreadsheet format and it
   is not one: "7,5" and "1 250,00 SEK" become a column of text the moment a
   Swedish Excel opens an English export, and the afternoon spent retyping it is

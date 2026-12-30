@@ -47,7 +47,9 @@
   </form>
 
   {{with .BillingCandidates}}
-    {{if .Entries}}
+    {{/* A period with no time but a retainer on it is not an empty period:
+         the run would be refused only if both were empty. */}}
+    {{if or .Entries .Fees}}
       <dl class="totals">
         <div class="total">
           <dt>{{$.T "billing.entries"}}</dt>
@@ -57,13 +59,39 @@
           <dt>{{$.T "totals.billable"}}</dt>
           <dd class="total-value">{{$.Printer.FormatDuration .BillableSeconds}}</dd>
         </div>
+        {{/* The hours, then what is charged beyond them, then what the
+             customer is actually invoiced. Three figures rather than one,
+             because the total alone cannot answer "how much of that was the
+             retainer" - which is the first thing asked of an invoice. */}}
+        <div class="total">
+          <dt>{{$.T "billing.hoursamount"}}</dt>
+          <dd class="total-value">
+            {{if gt .Currencies 1}}
+              {{$.T "reports.mixed"}}
+            {{else}}
+              {{$.Printer.FormatMoney .AmountMinor .Currency}}
+            {{end}}
+          </dd>
+        </div>
+        {{if .Fees}}
+          <div class="total">
+            <dt>{{$.T "billing.fees"}}</dt>
+            <dd class="total-value">
+              {{if gt .Currencies 1}}
+                {{$.T "reports.mixed"}}
+              {{else}}
+                {{$.Printer.FormatMoney .FeesMinor .Currency}}
+              {{end}}
+            </dd>
+          </div>
+        {{end}}
         <div class="total">
           <dt>{{$.T "billing.amount"}}</dt>
           <dd class="total-value">
             {{if gt .Currencies 1}}
               {{$.T "reports.mixed"}}
             {{else}}
-              {{$.Printer.FormatMoney .AmountMinor .Currency}}
+              {{$.Printer.FormatMoney .Total .Currency}}
             {{end}}
           </dd>
         </div>
@@ -94,6 +122,7 @@
       {{end}}
 
       {{/* What is about to go out, in full. */}}
+      {{if .Entries}}
       <h2>{{$.T "billing.what"}}</h2>
       <div class="grid-scroll"><table class="entries">
         <thead>
@@ -118,9 +147,123 @@
           {{end}}
         </tbody>
       </table></div>
+      {{end}}
     {{else}}
       <p class="empty">{{$.T "billing.nothing" .CustomerName}}</p>
     {{end}}
+  {{end}}
+
+  {{/* What is charged beyond the hours.
+
+       Here rather than on a screen of its own because this is where it is
+       read: raising an invoice means the time and the retainer together, and a
+       separate screen would mean checking two places to raise one.
+
+       The form doubles as the correction form, as the leave screen's does. A
+       fee that has been billed is not editable, for the reason a billed hour
+       is not - it is on an invoice - so those rows offer no controls and say
+       which run they went out on. */}}
+  <h2>{{.T "fee.title"}}</h2>
+  <p class="field-help">{{.T "fee.help"}}</p>
+
+  {{$editing := .EditingFee}}
+  <form class="entry-form" method="post"
+        action="{{if $editing}}/fees/{{$editing.ID}}{{else}}/fees{{end}}">
+    {{template "csrf" .CSRFToken}}
+    <input type="hidden" name="back" value="/billing{{if .BillingCandidates}}?customer={{.BillingCandidates.CustomerID}}&from={{.BillingFrom}}&to={{.BillingTo}}{{end}}">
+    {{if $editing}}
+      {{/* The scope cannot change on a correction: moving a fee to another
+           customer is a different agreement, and an edit that crossed between
+           them would restate what one of them was already invoiced for. */}}
+      <p class="field-help">{{$editing.Scope}}</p>
+    {{else}}
+      <label>
+        {{.T "billing.customer"}}
+        <select name="customer">
+          <option value="">{{.T "entry.choose"}}</option>
+          {{range .Customers}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+        </select>
+      </label>
+      <label>
+        {{.T "fee.project"}}
+        <select name="project">
+          <option value="">{{.T "fee.wholecustomer"}}</option>
+          {{range .Projects}}<option value="{{.ID}}">{{.CustomerName}} / {{.Name}}</option>{{end}}
+        </select>
+      </label>
+    {{end}}
+    <label>
+      {{.T "fee.chargedon"}}
+      <input type="date" name="charged_on" required
+             value="{{if $editing}}{{$editing.ChargedOn}}{{end}}">
+    </label>
+    <label>
+      {{.T "fee.description"}}
+      <input type="text" name="description" maxlength="200"
+             placeholder="{{.T "fee.description.placeholder"}}"
+             value="{{if $editing}}{{$editing.Description}}{{end}}">
+    </label>
+    <label>
+      {{.T "billing.amount"}}
+      <input type="text" name="amount" inputmode="decimal" required
+             value="{{if $editing}}{{majorUnits $editing.AmountMinor}}{{end}}">
+    </label>
+    <label>
+      {{.T "admin.currency"}}
+      <input type="text" name="currency" size="5" maxlength="3"
+             value="{{if $editing}}{{$editing.Currency}}{{else}}{{.Settings.DefaultCurrency}}{{end}}">
+    </label>
+    <button type="submit" class="btn btn-primary">
+      {{if $editing}}{{.T "action.save"}}{{else}}{{.T "fee.add"}}{{end}}
+    </button>
+    {{if $editing}}
+      <a class="btn btn-quiet" href="/billing">{{.T "action.cancel"}}</a>
+    {{end}}
+  </form>
+
+  {{if .Fees}}
+    <div class="grid-scroll"><table class="entries">
+      <thead>
+        <tr>
+          <th scope="col">{{.T "fee.chargedon"}}</th>
+          <th scope="col">{{.T "fee.scope"}}</th>
+          <th scope="col">{{.T "fee.description"}}</th>
+          <th scope="col">{{.T "billing.amount"}}</th>
+          <th scope="col"><span class="visually-hidden">{{.T "absence.actions"}}</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Fees}}
+          <tr {{if $editing}}{{if eq .ID $editing.ID}}class="is-editing"{{end}}{{end}}>
+            <td class="cell-time">{{.ChargedOn}}</td>
+            <td>{{.Scope}}</td>
+            <td class="cell-what">
+              <span class="entry-assignment">{{.Description}}</span>
+              {{if .Billed}}
+                <span class="badge">{{$.T "fee.billed"}}</span>
+              {{end}}
+            </td>
+            <td class="cell-time">{{$.Printer.FormatMoney .AmountMinor .Currency}}</td>
+            <td class="cell-actions">
+              {{/* A billed fee offers nothing: it is on an invoice, and the
+                   way back is to void that run. */}}
+              {{if not .Billed}}
+                <a class="btn btn-small btn-quiet"
+                   href="/billing?fee={{.ID}}">{{$.T "action.edit"}}</a>
+                <form method="post" action="/fees/{{.ID}}/delete"
+                      hx-post="/fees/{{.ID}}/delete"
+                      hx-confirm="{{$.T "fee.delete.confirm"}}">
+                  {{template "csrf" $.CSRFToken}}
+                  <button type="submit" class="btn btn-small btn-quiet">×</button>
+                </form>
+              {{end}}
+            </td>
+          </tr>
+        {{end}}
+      </tbody>
+    </table></div>
+  {{else}}
+    <p class="empty">{{.T "fee.empty"}}</p>
   {{end}}
 
   <h2>{{.T "billing.history"}}</h2>

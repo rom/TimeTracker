@@ -199,6 +199,26 @@ func TestEveryTransactionalWriteReportsAFailureRatherThanSwallowingIt(t *testing
 		"VoidBillingRunTx": func(tx *sql.Tx) error {
 			return VoidBillingRunTx(ctx, tx, 1, user.ID, "2026-04-02T09:00:00Z")
 		},
+		"CreateFeeTx": func(tx *sql.Tx) error {
+			_, err := CreateFeeTx(ctx, tx, domain.Fee{
+				CustomerID: 1, ChargedOn: "2026-03-01", Description: "Retainer",
+				AmountMinor: 50000, Currency: "SEK", CreatedBy: user.ID,
+				CreatedAt: time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC),
+			})
+			return err
+		},
+		"UpdateFeeTx": func(tx *sql.Tx) error {
+			return UpdateFeeTx(ctx, tx, domain.Fee{
+				ID: 1, ChargedOn: "2026-03-01", Description: "Retainer",
+				AmountMinor: 60000, Currency: "SEK",
+			})
+		},
+		"DeleteFeeTx": func(tx *sql.Tx) error { return DeleteFeeTx(ctx, tx, 1) },
+		"StampFeesTx": func(tx *sql.Tx) error {
+			_, err := StampFeesTx(ctx, tx, 1, []int64{1})
+			return err
+		},
+		"ReleaseFeesTx": func(tx *sql.Tx) error { return ReleaseFeesTx(ctx, tx, 1) },
 		"CaptureTx": func(tx *sql.Tx) error {
 			_, err := CaptureTx(ctx, tx, DeletedRecord{
 				Kind: "time_entry", RecordID: 1, UserID: user.ID,

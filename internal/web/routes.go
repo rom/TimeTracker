@@ -175,6 +175,14 @@ func (s *Server) routes() {
 	mux.HandleFunc("POST /billing", s.handleRecordBilling)
 	mux.HandleFunc("POST /billing/{id}/void", s.handleVoidBilling)
 
+	// What is charged beyond the hours. On the billing screen rather than one
+	// of its own: a fee is only ever read in the same breath as what is still
+	// to invoice, and a separate screen would mean checking two places before
+	// raising one invoice.
+	mux.HandleFunc("POST /fees", s.handleRecordFee)
+	mux.HandleFunc("POST /fees/{id}", s.handleUpdateFee)
+	mux.HandleFunc("POST /fees/{id}/delete", s.handleDeleteFee)
+
 	mux.HandleFunc("GET /absence", s.handleAbsence)
 	mux.HandleFunc("POST /absence", s.handleRecordAbsence)
 	mux.HandleFunc("GET /absence/{id}/edit", s.handleEditAbsence)
