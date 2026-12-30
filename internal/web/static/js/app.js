@@ -459,6 +459,33 @@
     }
   }
 
+  /* --------------------------------------------------- go to a date ---- */
+
+  /*
+   * Submit the header's date jump as soon as a date is chosen.
+   *
+   * The form works without this - it has a Go button, because a control that
+   * needs script to work is not a control - and with this the button becomes
+   * the thing nobody has to press. A date input fires change when the picker
+   * closes on a complete date, which is exactly the moment somebody has
+   * finished choosing.
+   */
+  function initGoToDate() {
+    var form = document.querySelector("form.topbar-goto");
+    if (!form) {
+      return;
+    }
+    var field = form.querySelector('input[type="date"]');
+    if (!field) {
+      return;
+    }
+    field.addEventListener("change", function () {
+      if (field.value) {
+        form.submit();
+      }
+    });
+  }
+
   /* ------------------------------------------------- billable default ---- */
 
   /*
@@ -966,6 +993,7 @@
       ["forms", initAjaxForms],
       ["paste", initPaste],
       ["help", initHelp],
+      ["go to date", initGoToDate],
       ["billable default", initBillableDefault],
       ["shortcuts", initShortcuts],
       ["timeline", initTimeline],

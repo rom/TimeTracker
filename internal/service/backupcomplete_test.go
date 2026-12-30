@@ -315,3 +315,63 @@ func TestARestoredWeekIsStillLocked(t *testing.T) {
 		t.Error("an entry in a restored submitted week was editable")
 	}
 }
+
+// A retainer survives a backup, and so does the fact that it was billed.
+//
+// The same failure the billing runs had: a restored instance that had
+// forgotten a fee would not invoice it, and one that had forgotten it was
+// billed would invoice it twice. Written as soon as fees existed, because
+// adding a table and not adding it here is exactly the omission this file was
+// created to fix.
+func TestARestoredFeeKeepsItsInvoice(t *testing.T) {
+	source := newFixture(t)
+
+	// One billed and one not, so both halves are checked.
+	source.retainer(t, "2026-03-01", 50000)
+	if _, err := source.svc.RecordBillingRun(source.ctx, BillingInput{
+		CustomerID: source.customer(t), StartsOn: "2026-03-01", EndsOn: "2026-03-31",
+		Reference: "INV-2026-003",
+	}); err != nil {
+		t.Fatalf("record run: %v", err)
+	}
+	source.retainer(t, "2026-04-01", 50000)
+
+	target, result := restoreInto(t, source)
+	if result.Fees != 2 {
+		t.Fatalf("restored %d fees, want 2", result.Fees)
+	}
+
+	fees, err := target.svc.Fees(target.ctx, FeeQuery{})
+	if err != nil {
+		t.Fatalf("list fees: %v", err)
+	}
+	if len(fees) != 2 {
+		t.Fatalf("%d fees after the restore, want 2", len(fees))
+	}
+
+	var billed, unbilled int
+	for _, fee := range fees {
+		if fee.Billed() {
+			billed++
+		} else {
+			unbilled++
+		}
+	}
+	if billed != 1 || unbilled != 1 {
+		t.Errorf("%d billed and %d unbilled after the restore, want one of each: "+
+			"a fee that comes back unbilled is a retainer invoiced twice",
+			billed, unbilled)
+	}
+
+	// And only the unbilled one is offered for the next invoice.
+	candidates, err := target.svc.BillingCandidatesFor(target.ctx, target.customer(t),
+		time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(2026, 4, 30, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("candidates: %v", err)
+	}
+	if len(candidates.Fees) != 1 {
+		t.Errorf("%d fees offered after the restore, want the one that was not billed",
+			len(candidates.Fees))
+	}
+}

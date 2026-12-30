@@ -30,7 +30,7 @@ Statuses: `proposed` → `accepted` → `superseded by ADR-NNNN` | `deprecated`.
 | [0002](0002-server-rendered-htmx.md) | Server-rendered HTML with HTMX, no SPA | accepted | 2026-08-18 | ASR-003, ASR-012 |
 | [0003](0003-pure-go-sqlite.md) | SQLite through a pure-Go driver | accepted | 2026-08-18 | ASR-002, ASR-003, ASR-012 |
 | [0004](0004-concurrent-timers.md) | Multiple concurrent timers, overlaps allowed | accepted | 2026-08-18 | ASR-001 |
-| [0005](0005-proxy-time-entry.md) | Proxy entries require the subject's confirmation | accepted | 2026-08-18 | ASR-008 |
+| [0005](0005-proxy-time-entry.md) | Proxy entries require the subject's confirmation |  superseded by [0041](0041-time-recorded-for-a-colleague-counts-at-once.md)  | 2026-08-18 | ASR-008 |
 | [0006](0006-authentication-model.md) | Local accounts plus OIDC, session cookies | accepted | 2026-08-18 | ASR-004, ASR-005 |
 | [0007](0007-pure-go-document-generation.md) | Pure-Go PDF and DOCX generation | accepted | 2026-08-18 | ASR-002, ASR-007 |
 | [0008](0008-rbac-model.md) | Four roles scoped by project membership | accepted | 2026-08-18 | ASR-005 |
@@ -65,6 +65,8 @@ Statuses: `proposed` → `accepted` → `superseded by ADR-NNNN` | `deprecated`.
 | [0037](0037-deletion-is-recoverable.md) | A deletion is recoverable, not merely recorded | accepted | 2026-11-27 | ASR-010, ASR-020 |
 | [0038](0038-absence-is-its-own-record.md) | Absence is its own record, not a kind of time | accepted | 2026-11-27 | ASR-020, ASR-027 |
 | [0039](0039-billing-is-a-run.md) | Billing is a run, not a flag | accepted | 2026-11-27 | ASR-014, ASR-021 |
+| [0040](0040-a-fee-is-not-an-hour.md) | A fee is not an hour, and not an expense either | accepted | 2026-12-30 | ASR-014, ASR-021 |
+| [0041](0041-time-recorded-for-a-colleague-counts-at-once.md) | Time recorded for a colleague counts at once (supersedes 0005) | accepted | 2026-12-30 | ASR-008, ASR-006 |
 
 ## Writing a new one
 

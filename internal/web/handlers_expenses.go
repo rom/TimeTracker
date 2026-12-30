@@ -88,6 +88,12 @@ func (s *Server) handleExpenses(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// Who this person may claim for. An expense recorded in somebody's name
+	// still needs their say-so (ADR-0041 keeps that for expenses and drops it
+	// for time), so the picker here feeds the inbox rather than writing
+	// straight into their claims.
+	data.Colleagues, _ = s.svc.Colleagues(r.Context())
+
 	s.render(w, r, "page_expenses.html", data)
 }
 

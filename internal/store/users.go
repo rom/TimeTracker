@@ -187,15 +187,56 @@ func UpdateUserAdminTx(ctx context.Context, db Execer, u domain.User) error {
 	return requireOneRow(res)
 }
 
+// ListProjectColleagues returns everybody who shares a project with this user.
+//
+// The same bound ActionProxy applies, asked of the database rather than of
+// every user in turn: recording time in somebody's name is permitted on a
+// shared project, so the list a picker offers should be exactly that set. An
+// administrator, whose scope is unrestricted, gets everybody.
+func (db *DB) ListProjectColleagues(ctx context.Context, userID int64, scope Scope) ([]domain.User, error) {
+	where := `
+		WHERE id IN (
+		    SELECT pm.user_id FROM project_members pm
+		    WHERE pm.project_id IN (
+		        SELECT project_id FROM project_members WHERE user_id = ?
+		    )
+		)`
+	args := []any{userID}
+
+	// An administrator sees everybody, including people who have not been put
+	// on a project yet - which is who a new colleague is on their first day.
+	if scope.Unrestricted {
+		where, args = "", nil
+	}
+
+	rows, err := db.read.QueryContext(ctx, peopleSelect+where+
+		` ORDER BY display_name COLLATE NOCASE`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list colleagues: %w", err)
+	}
+	return collectUsers(rows)
+}
+
+// peopleSelect is the column list the two user listings share, so a column
+// added to one cannot be missed by the other - the drift the Execer comment
+// in entries.go describes, in its reading form.
+const peopleSelect = `
+	SELECT id, display_name, email, role, time_zone, theme, language, active, created_at,
+	       client_customer_id, oidc_subject, last_login_at
+	FROM users`
+
 // ListUsers returns every user, for the administration screen.
 func (db *DB) ListUsers(ctx context.Context) ([]domain.User, error) {
-	rows, err := db.read.QueryContext(ctx, `
-		SELECT id, display_name, email, role, time_zone, theme, language, active, created_at,
-		       client_customer_id, oidc_subject, last_login_at
-		FROM users ORDER BY display_name COLLATE NOCASE`)
+	rows, err := db.read.QueryContext(ctx,
+		peopleSelect+` ORDER BY display_name COLLATE NOCASE`)
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)
 	}
+	return collectUsers(rows)
+}
+
+// collectUsers reads rows of peopleSelect.
+func collectUsers(rows *sql.Rows) ([]domain.User, error) {
 	defer func() { _ = rows.Close() }()
 
 	var users []domain.User

@@ -191,12 +191,21 @@ func TestEveryFormatWrites(t *testing.T) {
 }
 
 func TestUnknownFormatIsRefused(t *testing.T) {
+	// "xlsx" stood here until the day it became a format, which is the hazard
+	// of naming a stand-in after something plausible. "rtf" is the stand-in
+	// now, and if that ever ships this test should be changed again rather
+	// than quietly deleted: what it guards is that a format not in Formats
+	// refuses instead of writing an empty download.
+	const notAFormat = Format("rtf")
+
 	var buf bytes.Buffer
-	err := Format("xlsx").Write(&buf, sampleReport(t))
-	if err == nil {
+	if err := notAFormat.Write(&buf, sampleReport(t)); err == nil {
 		t.Fatal("an unknown format must not write anything successfully")
 	}
-	if Format("xlsx").Known() {
+	if notAFormat.Known() {
 		t.Error("Known must not claim an unwritable format")
+	}
+	if buf.Len() != 0 {
+		t.Errorf("a refused format wrote %d bytes", buf.Len())
 	}
 }

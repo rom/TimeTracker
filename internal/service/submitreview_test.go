@@ -238,14 +238,11 @@ func TestTheReviewCountsWhatWillNotBeSubmitted(t *testing.T) {
 		t.Fatalf("record: %v", err)
 	}
 
-	// A proposal from somebody else, which they have not decided about.
-	proposalEnd := monday.Add(16 * time.Hour)
-	if _, err := f.svc.CreateEntry(f.ctx, EntryInput{
-		AssignmentID: assignment.ID, StartedAt: monday.Add(14 * time.Hour),
-		EndedAt: &proposalEnd, OnBehalfOf: colleague.ID,
-	}); err != nil {
-		t.Fatalf("propose: %v", err)
-	}
+	// An entry in their name that nobody has decided about. Stored directly:
+	// time recorded for a colleague counts at once now (ADR-0041), and what
+	// this test is about is the review warning, which still has to fire for
+	// entries from before that change.
+	f.pendingFor(t, assignment.ID, colleague.ID, monday.Add(14*time.Hour))
 
 	// A timer still running.
 	if _, err := f.svc.StartTimer(theirs, assignment.ID, "still going"); err != nil {

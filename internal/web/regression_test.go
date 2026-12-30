@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rom/timetracker/internal/auth"
+	"github.com/rom/timetracker/internal/domain"
 	"github.com/rom/timetracker/internal/export"
 	"github.com/rom/timetracker/internal/service"
 )
@@ -374,7 +375,7 @@ func between(t *testing.T, body, anchor, open, close string) string {
 // The function is now called "nth", and this test keeps a proposal in the inbox
 // so the line is actually evaluated.
 func TestRegressionInboxRendersWithProposals(t *testing.T) {
-	srv, accounts := newServerModeTestServer(t)
+	srv, accounts, db := buildServerModeTestServer(t)
 	cookie := signIn(t, srv)
 	token := csrfTokenFor(t, srv, cookie)
 
@@ -399,17 +400,27 @@ func TestRegressionInboxRendersWithProposals(t *testing.T) {
 		postAs("/members", url.Values{"project_id": {"1"}, "user_id": {userID}})
 	}
 
-	// Two proposals for the colleague, overlapping - which is what puts an
-	// entry in the map the template looks up.
-	today := time.Now().UTC().Format("2006-01-02")
-	for _, start := range []string{"09:00", "09:30"} {
-		if rec := postAs("/entries", url.Values{
-			"assignment_id": {"1"}, "date": {today}, "start": {start},
-			"duration": {"2h"}, "on_behalf_of": {"2"},
-		}); rec.Code != http.StatusSeeOther {
-			t.Fatalf("propose at %s = %d: %s", start, rec.Code, rec.Body.String())
+	// Two overlapping entries awaiting the colleague's decision, which is what
+	// puts an entry in the map the template looks up.
+	//
+	// Written straight to the store, because nothing creates a pending entry
+	// over HTTP any more: time recorded for a colleague counts at once
+	// (ADR-0041). Pending entries still exist in a database upgraded from
+	// before that change, the inbox still renders them, and this is the line
+	// that broke last time it did - so the guard is kept and fed by hand.
+	start := time.Now().UTC().Truncate(time.Hour)
+	for _, offset := range []time.Duration{0, 30 * time.Minute} {
+		began := start.Add(offset)
+		ended := began.Add(2 * time.Hour)
+		if _, err := db.CreateEntry(context.Background(), domain.TimeEntry{
+			UserID: 2, EnteredBy: 1, AssignmentID: 1,
+			StartedAt: began, EndedAt: &ended, DurationSeconds: 7200,
+			Billable: true, Status: domain.StatusPending, TimeZone: "UTC",
+		}); err != nil {
+			t.Fatalf("store a pending entry: %v", err)
 		}
 	}
+	_ = postAs
 
 	login, err := accounts.Login(context.Background(), service.LoginRequest{
 		Email: "member@example.com", Password: "a-long-enough-password", IP: "203.0.113.9",

@@ -538,7 +538,17 @@ func TestBothSweepsCoverTheSameSurface(t *testing.T) {
 		// The instance's whole history, which is administration: it crosses
 		// every project by definition, so there is no project scope to sweep.
 		// That everybody else is refused it is asserted in audit_read_test.go.
-		"AuditLog":      true,
+		"AuditLog": true,
+		// A fee is bounded by who administers the customer it is charged to,
+		// which is the same authority that sets its rates and makes its
+		// billing runs. The bounds are asserted in fees_test.go.
+		"Fees": true, "Fee": true, "RecordFee": true,
+		"UpdateFee": true, "DeleteFee": true,
+		// Who the actor shares a project with, which IS the scope: the query
+		// asks the membership table exactly the question this sweep would ask
+		// of it. That it offers nobody outside those projects, and never the
+		// actor themselves, is asserted in proxy_test.go.
+		"Colleagues":    true,
 		"ReindexSearch": true, "SaveContractTerms": true,
 		"DeleteContractTerms": true, "SaveRoutine": true, "DeleteRoutine": true,
 		"ApplyRoutine": true, "ApplyAllRoutines": true, "CopyDay": true,

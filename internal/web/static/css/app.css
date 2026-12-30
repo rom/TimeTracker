@@ -2004,6 +2004,26 @@ kbd {
 .pager-step.is-disabled { color: var(--border-strong); }
 .pager-gap { padding: 6px 2px; color: var(--text-muted); }
 
+/* The header's date jump. Sized to its content rather than stretched: a date
+   input has a fixed natural width, and letting it grow pushed the mark onto a
+   row of its own. Declared before the media queries, so the narrow-screen rule
+   that drops it can win on specificity alone. */
+.topbar-goto {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.topbar-goto input[type="date"] {
+  font: inherit;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
 @media (max-width: 700px) {
   /* On a narrow screen the numbers are the first thing to go: previous and next
      are what a thumb reaches for. */
@@ -2044,6 +2064,21 @@ kbd {
      them is most of the difference between a phone opening on navigation and
      a phone opening on the day. */
   .topbar .header-clock, .topbar .header-date { display: none; }
+  /* The header's date jump is not offered on a phone, and this is the one
+     control in the bar that is dropped rather than shrunk.
+
+     A date input plus its button is about 210 pixels and the chrome row is
+     already full, so it takes a row of its own: 198px of header becomes
+     240px, on every screen, permanently. What it would buy there is already
+     bought - the day, week and month screens each carry their own date jump
+     in the bar under their heading, which is both nearer the thumb and nearer
+     the thing it changes. What is left without one is Entries, Reports and
+     the administration screens, which are not about a particular day.
+
+     display: none rather than visibility or an offscreen position, so it
+     leaves the tab order too: a keyboard user on a phone should not have to
+     pass through a control that is not there. */
+  .topbar-goto { display: none; }
 
   /* Tables stop crushing their widest column. The customer and project sat on
      four lines apiece while the duration column beside them was half empty,

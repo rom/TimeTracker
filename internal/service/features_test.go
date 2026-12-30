@@ -93,65 +93,88 @@ func TestExpenseValidation(t *testing.T) {
 
 // ------------------------------------------------------------ proxy entries --
 
-// TestProxyWorkflow walks the whole consent path: propose, see it count for
-// nothing, accept, see it count.
-func TestProxyWorkflow(t *testing.T) {
+// TestTimeRecordedForAColleagueCountsAtOnce.
+//
+// This test used to walk the opposite path - propose, see it count for
+// nothing, accept, see it count - and is kept rather than deleted because the
+// change is the point. ADR-0041 supersedes ADR-0005: time recorded for a
+// colleague counts immediately, and what remains is attribution rather than
+// consent.
+//
+// So what is asserted here is everything that was kept: both people are on the
+// record, the subject is told, and the time is theirs to correct. If a future
+// change restores the consent step, this test should be rewritten again rather
+// than quietly relaxed.
+func TestTimeRecordedForAColleagueCountsAtOnce(t *testing.T) {
 	f := newServerFixture(t)
 	assignment, colleague := f.team(t)
 
-	proposed, err := f.svc.CreateEntry(f.ctx, EntryInput{
+	recorded, err := f.svc.CreateEntry(f.ctx, EntryInput{
 		AssignmentID: assignment.ID, StartedAt: f.now, DurationSeconds: 3600,
 		Billable: true, OnBehalfOf: colleague.ID,
 	})
 	if err != nil {
-		t.Fatalf("propose: %v", err)
+		t.Fatalf("record for a colleague: %v", err)
 	}
 
-	if proposed.Status != domain.StatusPending {
-		t.Errorf("a proxy entry was created as %q, want pending", proposed.Status)
+	if recorded.Status != domain.StatusConfirmed {
+		t.Errorf("time recorded for a colleague is %q, want confirmed", recorded.Status)
 	}
-	if proposed.UserID != colleague.ID || proposed.EnteredBy != f.admin.ID {
+	if !recorded.Counts() {
+		t.Error("it does not count, which is the whole of what changed")
+	}
+
+	// Both people stay on the record. This is what is left of ADR-0005 and it
+	// is not negotiable: the entry says whose time it is and who wrote it
+	// down, and the audit row says so too.
+	if recorded.UserID != colleague.ID || recorded.EnteredBy != f.admin.ID {
 		t.Errorf("the entry does not record both parties: user=%d entered_by=%d",
-			proposed.UserID, proposed.EnteredBy)
-	}
-	if proposed.Counts() {
-		t.Error("a pending proposal counts towards totals")
+			recorded.UserID, recorded.EnteredBy)
 	}
 
-	// The colleague sees it in their inbox.
+	// It is the colleague's time, so it is in their week.
 	colleagueCtx := f.asUser(colleague)
-	inbox, err := f.svc.Inbox(colleagueCtx)
+	week, err := f.svc.Period(colleagueCtx, f.now)
 	if err != nil {
-		t.Fatalf("inbox: %v", err)
+		t.Fatalf("their week: %v", err)
 	}
-	if len(inbox.Entries) != 1 {
-		t.Fatalf("the inbox holds %d entries, want 1", len(inbox.Entries))
-	}
-
-	// The author cannot accept on their behalf: a consent someone else can give
-	// is not consent.
-	if _, err := f.svc.AcceptEntry(f.ctx, proposed.ID); !errors.Is(err, ErrNotFound) {
-		t.Errorf("the author accepted their own proposal: %v", err)
+	if week.TotalSeconds != 3600 {
+		t.Errorf("their week totals %d seconds, want 3600", week.TotalSeconds)
 	}
 
-	accepted, err := f.svc.AcceptEntry(colleagueCtx, proposed.ID)
+	// And theirs to correct, which is the remedy that replaces refusal.
+	if _, err := f.svc.UpdateEntry(colleagueCtx, recorded.ID, EntryInput{
+		AssignmentID: assignment.ID, StartedAt: f.now, DurationSeconds: 1800,
+		Note: "It was half an hour",
+	}); err != nil {
+		t.Errorf("the subject cannot correct time recorded in their name: %v", err)
+	}
+}
+
+// pendingFor stores an entry in somebody's name that nobody has decided on.
+//
+// Time recorded for a colleague counts at once now (ADR-0041), so there is no
+// longer a path that creates one of these. They still exist - a database
+// upgraded from before that change holds them, and they are still excluded
+// from every total until somebody decides - so the rules about them are still
+// worth testing, and this is how one is made.
+func (f *serverFixture) pendingFor(t *testing.T, assignmentID, userID int64, startedAt time.Time) domain.TimeEntry {
+	t.Helper()
+
+	// With an end, because an entry with none is an open timer rather than a
+	// span - and the inbox's overlap check has no interval to compare without
+	// one, which an earlier version of this helper left out.
+	ended := startedAt.Add(time.Hour)
+
+	entry, err := f.db.CreateEntry(f.ctx, domain.TimeEntry{
+		UserID: userID, EnteredBy: f.admin.ID, AssignmentID: assignmentID,
+		StartedAt: startedAt, EndedAt: &ended, DurationSeconds: 3600,
+		Billable: true, Status: domain.StatusPending, TimeZone: "UTC",
+	})
 	if err != nil {
-		t.Fatalf("accept: %v", err)
+		t.Fatalf("store a pending entry: %v", err)
 	}
-	if accepted.Status != domain.StatusConfirmed {
-		t.Errorf("after acceptance the status is %q", accepted.Status)
-	}
-	if !accepted.Counts() {
-		t.Error("an accepted entry still does not count")
-	}
-	if accepted.DecidedBy != colleague.ID {
-		t.Errorf("the decision was attributed to %d, want %d", accepted.DecidedBy, colleague.ID)
-	}
-
-	// A decision is final.
-	if _, err := f.svc.AcceptEntry(colleagueCtx, proposed.ID); !errors.Is(err, ErrConflict) {
-		t.Errorf("a decided entry was decided again: %v", err)
-	}
+	return entry
 }
 
 // TestProxyRejectionIsKept: the record of what was claimed must survive the
@@ -160,13 +183,7 @@ func TestProxyRejectionIsKept(t *testing.T) {
 	f := newServerFixture(t)
 	assignment, colleague := f.team(t)
 
-	proposed, err := f.svc.CreateEntry(f.ctx, EntryInput{
-		AssignmentID: assignment.ID, StartedAt: f.now, DurationSeconds: 3600,
-		Billable: true, OnBehalfOf: colleague.ID,
-	})
-	if err != nil {
-		t.Fatalf("propose: %v", err)
-	}
+	proposed := f.pendingFor(t, assignment.ID, colleague.ID, f.now)
 
 	colleagueCtx := f.asUser(colleague)
 	if err := f.svc.RejectEntry(colleagueCtx, proposed.ID, "I was not there that afternoon"); err != nil {
@@ -205,12 +222,7 @@ func TestOverlappingProposalsAreFlagged(t *testing.T) {
 	assignment, subject := f.team(t)
 
 	for _, offset := range []time.Duration{0, 30 * time.Minute} {
-		if _, err := f.svc.CreateEntry(f.ctx, EntryInput{
-			AssignmentID: assignment.ID, StartedAt: f.now.Add(offset),
-			DurationSeconds: 3600, Billable: true, OnBehalfOf: subject.ID,
-		}); err != nil {
-			t.Fatalf("propose: %v", err)
-		}
+		f.pendingFor(t, assignment.ID, subject.ID, f.now.Add(offset))
 	}
 
 	inbox, err := f.svc.Inbox(f.asUser(subject))
@@ -305,13 +317,7 @@ func TestMoveRefusesPendingEntries(t *testing.T) {
 	f := newServerFixture(t)
 	assignment, colleague := f.team(t)
 
-	proposed, err := f.svc.CreateEntry(f.ctx, EntryInput{
-		AssignmentID: assignment.ID, StartedAt: f.now, DurationSeconds: 3600,
-		Billable: true, OnBehalfOf: colleague.ID,
-	})
-	if err != nil {
-		t.Fatalf("propose: %v", err)
-	}
+	proposed := f.pendingFor(t, assignment.ID, colleague.ID, f.now)
 
 	second, err := f.svc.CreateAssignment(f.ctx, domain.Assignment{
 		ProjectID: assignment.ProjectID, Name: "Second", BillableDefault: true,

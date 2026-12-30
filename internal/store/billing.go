@@ -21,6 +21,7 @@ import (
 const billingRunSelect = `
 	SELECT r.id, r.customer_id, r.starts_on, r.ends_on, r.reference, r.note,
 	       r.currency, r.entry_count, r.billable_seconds, r.amount_minor,
+	       r.fee_count, r.fees_minor,
 	       r.created_by, r.created_at, r.voided_at, r.voided_by,
 	       COALESCE(c.name, '')
 	FROM billing_runs r
@@ -31,11 +32,11 @@ func CreateBillingRunTx(ctx context.Context, db Execer, r domain.BillingRun) (do
 	result, err := db.ExecContext(ctx, `
 		INSERT INTO billing_runs (customer_id, starts_on, ends_on, reference, note,
 		                          currency, entry_count, billable_seconds, amount_minor,
-		                          created_by, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		                          fee_count, fees_minor, created_by, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.CustomerID, r.StartsOn, r.EndsOn, r.Reference, r.Note,
 		r.Currency, r.EntryCount, r.BillableSeconds, r.AmountMinor,
-		r.CreatedBy, formatTime(r.CreatedAt))
+		r.FeeCount, r.FeesMinor, r.CreatedBy, formatTime(r.CreatedAt))
 	if err != nil {
 		return domain.BillingRun{}, fmt.Errorf("create billing run: %w", err)
 	}
@@ -85,7 +86,9 @@ func VoidBillingRunTx(ctx context.Context, db Execer, runID, voidedBy int64, at 
 		runID); err != nil {
 		return fmt.Errorf("release billed entries: %w", err)
 	}
-	return nil
+	// And the fees it held. A voided run that released its hours and kept its
+	// retainer would leave that retainer unbillable forever.
+	return ReleaseFeesTx(ctx, db, runID)
 }
 
 // GetBillingRun reads one.
@@ -130,6 +133,7 @@ func scanBillingRun(row rowScanner) (domain.BillingRun, error) {
 	var createdAt, voidedAt string
 	err := row.Scan(&r.ID, &r.CustomerID, &r.StartsOn, &r.EndsOn, &r.Reference,
 		&r.Note, &r.Currency, &r.EntryCount, &r.BillableSeconds, &r.AmountMinor,
+		&r.FeeCount, &r.FeesMinor,
 		&r.CreatedBy, &createdAt, &voidedAt, &r.VoidedBy, &r.CustomerName)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.BillingRun{}, ErrNotFound

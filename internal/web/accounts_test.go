@@ -355,13 +355,20 @@ func TestTheInboxAcceptsAndDeclinesWhatSomebodyElseClaimed(t *testing.T) {
 		admin.post(t, "/members", url.Values{"project_id": {"1"}, "user_id": {userID}})
 	}
 
-	// Two proposals for the colleague: one to accept, one to decline.
-	for _, start := range []string{"09:00", "13:00"} {
-		if rec := admin.post(t, "/entries", url.Values{
-			"assignment_id": {"1"}, "date": {"2026-03-16"}, "start": {start},
-			"duration": {"2h"}, "on_behalf_of": {"2"},
+	// Two claims for the colleague: one to accept, one to decline.
+	//
+	// Expenses rather than time. Time recorded for a colleague counts at once
+	// now (ADR-0041) and never reaches an inbox; a claim for money owed to
+	// somebody still waits for them to accept it, which is the asymmetry that
+	// ADR records. So this is where the accept/decline path is still reachable
+	// over HTTP, and it is still worth testing there.
+	for _, amount := range []string{"100", "250"} {
+		if rec := admin.post(t, "/expenses", url.Values{
+			"project_id": {"1"}, "spent_on": {"2026-03-16"}, "category": {"travel"},
+			"description": {"Taxi"}, "amount": {amount}, "currency": {"SEK"},
+			"on_behalf_of": {"2"},
 		}); rec.Code != http.StatusSeeOther {
-			t.Fatalf("propose at %s = %d: %s", start, rec.Code, rec.Body.String())
+			t.Fatalf("claim %s = %d: %s", amount, rec.Code, rec.Body.String())
 		}
 	}
 
@@ -371,35 +378,35 @@ func TestTheInboxAcceptsAndDeclinesWhatSomebodyElseClaimed(t *testing.T) {
 	if inbox.Code != http.StatusOK {
 		t.Fatalf("GET /inbox = %d: %s", inbox.Code, inbox.Body.String())
 	}
-	if !strings.Contains(inbox.Body.String(), "Acme") {
-		t.Fatal("the inbox shows no proposal, so this proves nothing")
+	if !strings.Contains(inbox.Body.String(), "Taxi") {
+		t.Fatal("the inbox shows no claim, so this proves nothing")
 	}
 
-	if rec := member.post(t, "/inbox/entries/1/accept", url.Values{}); rec.Code != http.StatusSeeOther {
+	if rec := member.post(t, "/inbox/expenses/1/accept", url.Values{}); rec.Code != http.StatusSeeOther {
 		t.Fatalf("accept = %d: %s", rec.Code, rec.Body.String())
 	}
-	if rec := member.post(t, "/inbox/entries/2/reject", url.Values{
-		"reason": {"I was not there"},
+	if rec := member.post(t, "/inbox/expenses/2/reject", url.Values{
+		"reason": {"I walked"},
 	}); rec.Code != http.StatusSeeOther {
 		t.Fatalf("reject = %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// The inbox is empty: both have been decided.
 	if body := member.get(t, "/inbox").Body.String(); strings.Contains(body, "/accept") {
-		t.Error("a decided proposal is still waiting in the inbox")
+		t.Error("a decided claim is still waiting in the inbox")
 	}
 
-	// The accepted one counts towards the member's day and the declined one
-	// does not - four hours were proposed, two accepted.
-	day := member.get(t, "/today?date=2026-03-16").Body.String()
-	if !strings.Contains(day, "2h 00m") {
-		t.Errorf("the accepted proposal does not count towards the day:\n%s", day)
+	// The accepted one counts towards the member's expenses and the declined
+	// one does not - 350 was claimed for them, 100 accepted.
+	expenses := member.get(t, "/expenses").Body.String()
+	if !strings.Contains(expenses, "100") {
+		t.Errorf("the accepted claim does not count:\n%s", expenses)
 	}
 
 	// Deciding something that is not yours is refused. The administrator who
-	// wrote the proposals is not the person whose time they are about.
+	// made the claims is not the person they are about.
 	for _, path := range []string{
-		"/inbox/entries/1/accept", "/inbox/entries/2/reject",
+		"/inbox/expenses/1/accept", "/inbox/expenses/2/reject",
 	} {
 		rec := admin.post(t, path, url.Values{})
 		if rec.Code == http.StatusSeeOther {

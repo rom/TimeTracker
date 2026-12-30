@@ -92,6 +92,7 @@ type Backup struct {
 	ContractTerms []BackupTerms      `json:"contract_terms,omitempty"`
 	BillingRuns   []BackupBillingRun `json:"billing_runs,omitempty"`
 	Absences      []BackupAbsence    `json:"absences,omitempty"`
+	Fees          []BackupFee        `json:"fees,omitempty"`
 	Routines      []BackupRoutine    `json:"routines,omitempty"`
 	Periods       []BackupPeriod     `json:"timesheet_periods,omitempty"`
 	// Attachments describes the files carried alongside in the archive. The
@@ -249,6 +250,25 @@ type BackupAbsence struct {
 	EndsOn     string `json:"ends_on"`
 	Note       string `json:"note,omitempty"`
 	Everybodys bool   `json:"everybodys,omitempty"`
+}
+
+// BackupFee is one charge that is not an hour.
+//
+// Carried for the same reason the billing runs are: a restored instance that
+// had forgotten a retainer would not invoice it, and one that had forgotten it
+// was already billed would invoice it twice. The scope is named rather than
+// numbered, as everything else here is.
+type BackupFee struct {
+	Customer string `json:"customer"`
+	// Project is empty for a fee on the whole customer.
+	Project     string `json:"project,omitempty"`
+	ChargedOn   string `json:"charged_on"`
+	Description string `json:"description,omitempty"`
+	AmountMinor int64  `json:"amount_minor"`
+	Currency    string `json:"currency"`
+	// BillingRun names the run it went out on, by the key in this file's
+	// billing_runs. Empty means it has not been billed.
+	BillingRun string `json:"billing_run,omitempty"`
 }
 
 // BackupRoutine is one weekday template.
@@ -524,6 +544,25 @@ func (s *Service) collectTheRest(ctx context.Context, backup *Backup, opts Backu
 			break
 		}
 		backup.TimeEntries[i].BillingRun = runKeys[entries[i].BillingRunID]
+	}
+
+	// What is charged beyond the hours, with the run each went out on, for the
+	// reason the entries carry theirs: a restored fee that reads as unbilled
+	// is a retainer invoiced twice.
+	fees, err := s.db.ListFees(ctx, store.FeeFilter{
+		CustomerID: opts.CustomerID, ProjectID: opts.ProjectID,
+		Scope: store.UnrestrictedScope(),
+	})
+	if err != nil {
+		return err
+	}
+	for _, fee := range fees {
+		backup.Fees = append(backup.Fees, BackupFee{
+			Customer: fee.CustomerName, Project: fee.ProjectName,
+			ChargedOn: fee.ChargedOn, Description: fee.Description,
+			AmountMinor: fee.AmountMinor, Currency: fee.Currency,
+			BillingRun: runKeys[fee.BillingRunID],
+		})
 	}
 
 	// A person's own leave, and the instance's public holidays. The range is
@@ -839,8 +878,8 @@ func archiveReadme(backup Backup, encrypted bool) string {
 	// make true.
 	fmt.Fprintf(&out, "          %d tags, %d sets of contract terms, %d billing runs,\n",
 		len(backup.Tags), len(backup.ContractTerms), len(backup.BillingRuns))
-	fmt.Fprintf(&out, "          %d absences, %d routines, %d submitted weeks\n\n",
-		len(backup.Absences), len(backup.Routines), len(backup.Periods))
+	fmt.Fprintf(&out, "          %d absences, %d fees, %d routines, %d submitted weeks\n\n",
+		len(backup.Absences), len(backup.Fees), len(backup.Routines), len(backup.Periods))
 	out.WriteString(
 		"Not carried: accounts and their passwords, sessions, the audit trail.\n" +
 			"A restore attributes what it writes to whoever runs it.\n\n")
@@ -874,6 +913,7 @@ type RestoreResult struct {
 	ContractTerms int
 	BillingRuns   int
 	Absences      int
+	Fees          int
 	Routines      int
 	Periods       int
 	// Skipped counts records that were already present. A high number here is
@@ -1458,7 +1498,71 @@ func (s *Service) restoreInstanceRecords(ctx context.Context, backup Backup, cus
 		}
 	}
 
+	// The fees, after the runs so each can be re-attached to the invoice it
+	// went out on. Matched on scope, day and amount, so restoring twice does
+	// not charge a retainer twice.
+	if len(backup.Fees) > 0 {
+		existing, feeErr := s.db.ListFees(ctx, store.FeeFilter{Scope: store.UnrestrictedScope()})
+		if feeErr != nil {
+			return nil, feeErr
+		}
+		seen := map[string]bool{}
+		for _, fee := range existing {
+			seen[feeKey(fee.CustomerName, fee.ProjectName, fee.ChargedOn, fee.AmountMinor)] = true
+		}
+
+		for _, carried := range backup.Fees {
+			key := feeKey(carried.Customer, carried.Project, carried.ChargedOn, carried.AmountMinor)
+			if seen[key] {
+				result.Skipped++
+				continue
+			}
+
+			fee := domain.Fee{
+				ChargedOn: carried.ChargedOn, Description: carried.Description,
+				AmountMinor: carried.AmountMinor, Currency: carried.Currency,
+				BillingRunID: runIDs[carried.BillingRun],
+				CreatedBy:    actor.ID, CreatedAt: s.now(),
+			}
+			// A fee belongs to a project or to the whole customer, never both.
+			if carried.Project != "" {
+				fee.ProjectID = projectIDs[projectKey(carried.Customer, carried.Project)]
+			} else {
+				fee.CustomerID = customerIDs[strings.ToLower(carried.Customer)]
+			}
+			if fee.CustomerID == 0 && fee.ProjectID == 0 {
+				result.Problems = append(result.Problems, fmt.Sprintf(
+					"a fee refers to %s, which is not in the backup", carried.Customer))
+				continue
+			}
+			if err := fee.Validate(); err != nil {
+				result.Problems = append(result.Problems,
+					fmt.Sprintf("a fee was invalid: %s", err))
+				continue
+			}
+			if err := s.db.InTx(ctx, func(tx *sql.Tx) error {
+				_, txErr := store.CreateFeeTx(ctx, tx, fee)
+				return txErr
+			}); err != nil {
+				return nil, err
+			}
+			seen[key] = true
+			result.Fees++
+		}
+	}
+
 	return runIDs, nil
+}
+
+// feeKey identifies a charge within a restore: where it is charged, the day,
+// and how much. Two identical retainers on one day are indistinguishable and
+// restore as one, which is the safer error - the alternative doubles somebody's
+// invoice every time they restore.
+func feeKey(customer, project, chargedOn string, amountMinor int64) string {
+	return strings.Join([]string{
+		strings.ToLower(customer), strings.ToLower(project), chargedOn,
+		strconv.FormatInt(amountMinor, 10),
+	}, "\x1f")
 }
 
 // restorePersonalRecords puts back what belongs to a person: their leave,

@@ -314,3 +314,41 @@ func (s *Service) ProposedByMe(ctx context.Context) ([]domain.TimeEntry, error) 
 	}
 	return s.narrowEntries(ctx, entries), nil
 }
+
+// Colleagues are the people the actor may record time for.
+//
+// Everybody they share a project with, which is exactly the bound ActionProxy
+// applies: offering a name the service would then refuse is a control that
+// answers 403, and the navigation already learned that lesson once.
+//
+// The actor is not in the list. Recording time for yourself is the ordinary
+// form, and a picker that offered "me" would make two ways to do one thing -
+// one of which takes a different path through the authoriser.
+func (s *Service) Colleagues(ctx context.Context) ([]domain.User, error) {
+	actor, err := auth.MustUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// A client records no time and has no colleagues here.
+	if actor.Role == domain.RoleClient {
+		return nil, nil
+	}
+
+	scope, err := s.effectiveScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	people, err := s.db.ListProjectColleagues(ctx, actor.ID, scope)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]domain.User, 0, len(people))
+	for _, person := range people {
+		if person.ID == actor.ID || !person.Active {
+			continue
+		}
+		out = append(out, person)
+	}
+	return out, nil
+}

@@ -146,7 +146,10 @@ func TestLookingAtSomethingThatIsNotAFormat(t *testing.T) {
 	srv, _ := newTestServer(t)
 	seedCatalogue(t, srv)
 
-	rec := get(t, srv, "/export/xlsx/view")
+	// "xlsx" stood here until the day it became a format. The stand-in has to
+	// be something this application will not grow, which is the hazard of
+	// naming one after a plausible file type.
+	rec := get(t, srv, "/export/rtf/view")
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("GET a view of an unknown format = %d, want 400: %s",
 			rec.Code, truncate(rec.Body.String()))

@@ -369,6 +369,15 @@ func themeBlock(css, theme string) string {
 // newServerModeTestServer wires the server the way --mode=server does: the RBAC
 // authoriser, real sessions, and CSRF enforcement.
 func newServerModeTestServer(t *testing.T) (*Server, *service.Accounts) {
+	srv, accounts, _ := buildServerModeTestServer(t)
+	return srv, accounts
+}
+
+// buildServerModeTestServer is newServerModeTestServer with the database
+// handed back, which one test needs: the inbox's overlapping-proposals line
+// can only be exercised with a pending entry, and nothing creates one over
+// HTTP any more (ADR-0041).
+func buildServerModeTestServer(t *testing.T) (*Server, *service.Accounts, *store.DB) {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("server-mode tests touch the filesystem; skipped under -short")
@@ -414,7 +423,7 @@ func newServerModeTestServer(t *testing.T) (*Server, *service.Accounts) {
 	if err != nil {
 		t.Fatalf("build server: %v", err)
 	}
-	return srv, accounts
+	return srv, accounts, db
 }
 
 // signIn performs a real login and returns the session cookie.

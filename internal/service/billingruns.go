@@ -47,7 +47,16 @@ type BillingCandidates struct {
 	// found. More than one is refused: an invoice is in a currency.
 	Currency   string
 	Currencies int
+	// Fees are what is charged beyond the hours over the same period - a
+	// retainer, a fixed deliverable - and FeesMinor what they come to. They
+	// are on the same invoice as the time, so they go on the same run: a fee
+	// that was not stamped would be charged again by the next one.
+	Fees      []domain.Fee
+	FeesMinor int64
 }
+
+// Total is the hours and the fees together, which is what the invoice says.
+func (c BillingCandidates) Total() int64 { return c.AmountMinor + c.FeesMinor }
 
 // BillingInput is a request to record a run.
 type BillingInput struct {
@@ -114,6 +123,21 @@ func (s *Service) BillingCandidatesFor(ctx context.Context, customerID int64, fr
 			found.Currency = entry.Currency
 		}
 	}
+	// What is charged beyond the hours over the same days.
+	fees, err := s.feesFor(ctx, customerID, from, to)
+	if err != nil {
+		return BillingCandidates{}, err
+	}
+	for _, fee := range fees {
+		found.Fees = append(found.Fees, fee)
+		found.FeesMinor += fee.AmountMinor
+		if fee.Currency != "" && !seen[fee.Currency] {
+			seen[fee.Currency] = true
+			found.Currencies++
+			found.Currency = fee.Currency
+		}
+	}
+
 	if found.Currencies > 1 {
 		// Named rather than summed. Adding kronor to euros produces a number
 		// that is wrong in a way nobody notices until the invoice is queried.
@@ -149,11 +173,12 @@ func (s *Service) RecordBillingRun(ctx context.Context, in BillingInput) (domain
 	if err != nil {
 		return domain.BillingRun{}, err
 	}
-	if len(candidates.Entries) == 0 {
+	if len(candidates.Entries) == 0 && len(candidates.Fees) == 0 {
 		// An empty run is a record of nothing, and would make "unbilled" read
-		// as "already invoiced" for a period nobody invoiced.
+		// as "already invoiced" for a period nobody invoiced. A period with no
+		// time but a retainer on it is not empty.
 		return domain.BillingRun{}, fmt.Errorf(
-			"%w: there is no unbilled time for %s in that range",
+			"%w: there is no unbilled time or fee for %s in that range",
 			ErrValidation, candidates.CustomerName)
 	}
 	if candidates.Currencies > 1 {
@@ -169,14 +194,23 @@ func (s *Service) RecordBillingRun(ctx context.Context, in BillingInput) (domain
 		}
 		ids = append(ids, entry.ID)
 	}
+	feeIDs := make([]int64, 0, len(candidates.Fees))
+	for _, fee := range candidates.Fees {
+		feeIDs = append(feeIDs, fee.ID)
+	}
 
 	run := domain.BillingRun{
 		CustomerID: in.CustomerID, StartsOn: in.StartsOn, EndsOn: in.EndsOn,
 		Reference: in.Reference, Note: in.Note,
 		Currency: candidates.Currency, EntryCount: len(ids),
 		BillableSeconds: candidates.BillableSeconds,
-		AmountMinor:     candidates.AmountMinor,
-		CreatedBy:       actor.ID, CreatedAt: s.now(),
+		// The invoice total: the hours plus whatever is charged beyond them.
+		// Stored together because that is the figure the customer sees, and
+		// FeeCount keeps the two legible apart.
+		AmountMinor: candidates.AmountMinor + candidates.FeesMinor,
+		FeeCount:    len(feeIDs),
+		FeesMinor:   candidates.FeesMinor,
+		CreatedBy:   actor.ID, CreatedAt: s.now(),
 	}
 
 	var created domain.BillingRun
@@ -201,6 +235,16 @@ func (s *Service) RecordBillingRun(ctx context.Context, in BillingInput) (domain
 		// says is worse than one that is not written.
 		if stamped != int64(len(ids)) {
 			return 0, fmt.Errorf("%w: some of that time was billed by somebody "+
+				"else while this was being prepared; look again", ErrValidation)
+		}
+
+		// And the fees, on the same terms: all of them or none of the run.
+		stampedFees, txErr := store.StampFeesTx(ctx, tx, written.ID, feeIDs)
+		if txErr != nil {
+			return 0, txErr
+		}
+		if stampedFees != int64(len(feeIDs)) {
+			return 0, fmt.Errorf("%w: one of those fees was billed by somebody "+
 				"else while this was being prepared; look again", ErrValidation)
 		}
 		return written.ID, nil

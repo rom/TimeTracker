@@ -125,8 +125,9 @@ func TestClientProjectionRemovesWhatItPromised(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("add colleague to the project: %v", err)
 	}
-	// A proxy entry, so the projection has an "entered by" to remove, priced so
-	// it has money to remove, tagged and noted.
+	// Recorded for a colleague, so the projection has an "entered by" to
+	// remove, priced so it has money to remove, tagged and noted. It counts
+	// straight away now (ADR-0041), so there is nothing to accept.
 	office, officeCtx := officeContext(t, f)
 	entry, err := office.CreateEntry(officeCtx, EntryInput{
 		AssignmentID: f.assignment.ID, StartedAt: at(f.now, 9, 0),
@@ -137,10 +138,6 @@ func TestClientProjectionRemovesWhatItPromised(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("record: %v", err)
-	}
-	// Accept it, so it counts and is visible at all.
-	if _, err := office.AcceptEntry(auth.WithUser(f.ctx, colleague), entry.ID); err != nil {
-		t.Fatalf("accept proposal: %v", err)
 	}
 
 	// What the office sees, for comparison. Read by id rather than listed,
@@ -205,14 +202,8 @@ func TestClientSeesOnlyConfirmedWork(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("add colleague to the project: %v", err)
 	}
-	// Left pending: proposed for a colleague and never accepted.
-	office, officeCtx := officeContext(t, f)
-	if _, err := office.CreateEntry(officeCtx, EntryInput{
-		AssignmentID: f.assignment.ID, StartedAt: at(f.now, 9, 0),
-		DurationSeconds: 3600, Billable: true, OnBehalfOf: colleague.ID,
-	}); err != nil {
-		t.Fatalf("propose: %v", err)
-	}
+	// Left pending, as a database upgraded from before ADR-0041 can hold.
+	leftPending(t, f, colleague.ID, at(f.now, 9, 0))
 	// Flagged for review.
 	flagged, err := f.svc.CreateEntry(f.ctx, EntryInput{
 		AssignmentID: f.assignment.ID, StartedAt: at(f.now, 13, 0),
@@ -462,4 +453,30 @@ func TestAColleagueWhoMayNotSeeMoneyIsNotSentIt(t *testing.T) {
 			t.Error("the member's own entry came back with no duration")
 		}
 	}
+}
+
+// leftPending stores an entry that nobody has accepted.
+//
+// There is no longer a path that creates one: time recorded for a colleague
+// counts at once (ADR-0041). Pending entries still exist - a database upgraded
+// from before that change can hold them, and they are still excluded from
+// every total until somebody decides - so the rules about them still need
+// testing, and this is how one is made now.
+func leftPending(t *testing.T, f *fixture, userID int64, startedAt time.Time) domain.TimeEntry {
+	t.Helper()
+
+	// With an end, because an entry with none is an open timer rather than a
+	// span - and the inbox's overlap check has no interval to compare without
+	// one, which an earlier version of this helper left out.
+	ended := startedAt.Add(time.Hour)
+
+	entry, err := f.db.CreateEntry(f.ctx, domain.TimeEntry{
+		UserID: userID, EnteredBy: f.user.ID, AssignmentID: f.assignment.ID,
+		StartedAt: startedAt, EndedAt: &ended, DurationSeconds: 3600,
+		Billable: true, Status: domain.StatusPending, TimeZone: "UTC",
+	})
+	if err != nil {
+		t.Fatalf("store a pending entry: %v", err)
+	}
+	return entry
 }

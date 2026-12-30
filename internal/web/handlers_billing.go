@@ -35,6 +35,14 @@ func (s *Server) handleBilling(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// For the fee form, which can charge a whole customer or one of its
+	// projects. Every project across every customer, named with its customer,
+	// because the two selects are independent and a fee on a project does not
+	// need the customer chosen first.
+	if data.Projects, err = s.svc.Projects(r.Context(), 0, false); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 
 	// The history, which is the half of the screen that is worth opening on
 	// its own: "did we bill March" is asked more often than March is billed.
@@ -44,6 +52,21 @@ func (s *Server) handleBilling(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.BillingRuns = runs
+
+	// What is charged beyond the hours. Listed whatever the filter says, so
+	// the screen shows the standing arrangements even before a customer has
+	// been chosen - a retainer nobody can see is a retainer nobody invoices.
+	if data.Fees, err = s.svc.Fees(r.Context(), service.FeeQuery{
+		CustomerID: int64Param(r.URL.Query().Get("customer")),
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if editing := int64Param(r.URL.Query().Get("fee")); editing != 0 {
+		if fee, feeErr := s.svc.Fee(r.Context(), editing); feeErr == nil {
+			data.EditingFee = &fee
+		}
+	}
 
 	customerID := int64Param(r.URL.Query().Get("customer"))
 	if customerID == 0 {

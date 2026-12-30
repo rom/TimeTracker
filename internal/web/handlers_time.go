@@ -181,6 +181,11 @@ type pageData struct {
 	ImportPreview       *service.ImportPreview
 	ImportCreateMissing bool
 
+	// Colleagues are the people the actor may record time or an expense for.
+	// Empty when there is nobody - a one-person instance, or a member on no
+	// shared project - and the forms leave the picker out entirely then.
+	Colleagues []domain.User
+
 	// The audit trail. Trail is one record's history, shown beside it; Audit
 	// is the instance's, which is a screen of its own and administration.
 	Trail []service.AuditEvent
@@ -192,8 +197,14 @@ type pageData struct {
 	// on its own.
 	BillingCandidates *service.BillingCandidates
 	BillingRuns       []domain.BillingRun
-	BillingFrom       string
-	BillingTo         string
+	// Fees are what is charged beyond the hours, shown on the same screen
+	// because that is where they are read: raising an invoice means the time
+	// and the retainer together.
+	Fees []domain.Fee
+	// EditingFee is the one the form at the top is correcting, if any.
+	EditingFee  *domain.Fee
+	BillingFrom string
+	BillingTo   string
 
 	// Calendar import. CalendarFile carries the uploaded text back to the
 	// commit step so the file does not have to be found twice.
@@ -527,6 +538,10 @@ func (s *Server) handleToday(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// Who this person may record time for. Best-effort: a picker that could
+	// not be built is a reason to show the form without it rather than to
+	// refuse the screen.
+	data.Colleagues, _ = s.svc.Colleagues(r.Context())
 
 	s.render(w, r, "page_today.html", data)
 }
@@ -637,7 +652,13 @@ type entryFilterForm struct {
 	CustomerID   int64
 	ProjectID    int64
 	AssignmentID int64
-	BillableOnly bool
+	// The names behind those ids, filled in by nameTheScope where the filter
+	// narrows to one. They reach the export's title and its filename, so a
+	// folder of downloads says which customer each one is about.
+	CustomerName   string
+	ProjectName    string
+	AssignmentName string
+	BillableOnly   bool
 	// Tags and Query drive the search box; UseRegexp switches it from substring
 	// to regular expression. Kind narrows to work, overtime or travel.
 	Tags      string

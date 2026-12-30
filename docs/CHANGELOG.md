@@ -186,6 +186,95 @@ the decision.
   grids have honoured it, but it was labelled only "first day of the week" -
   which leaves somebody to work out for themselves that Monday ends the week
   with the weekend and Saturday starts it with one. It now says so.
+* **Time can be recorded for a colleague, and it counts at once**
+  ([ADR-0041](adr/0041-time-recorded-for-a-colleague-counts-at-once.md),
+  superseding [ADR-0005](adr/0005-proxy-time-entry.md); ASR-008 is changed
+  rather than left asserting something untrue).
+
+  The machinery had been there since the beginning and was unreachable: the
+  service recorded time in somebody else's name, the authoriser had its own
+  action for it, the inbox accepted and rejected it, the behaviour was
+  thoroughly tested - and **no template in the application ever posted
+  `on_behalf_of`**. The consent step protected nobody, because the feature it
+  guarded could not be used.
+
+  There is a picker on the day screen now, offering exactly the people the
+  actor shares a project with, and nothing in a one-person instance rather than
+  an empty select. The entry counts immediately: it is in the colleague's day,
+  their week, their timesheet and the invoice, with no acceptance step.
+
+  What replaces consent is attribution, which was always there and is now the
+  whole of it: both names are on the entry and in the audit row, the screen
+  says who recorded it, and it is the subject's to correct or delete. The
+  labour-law exposure ADR-0005 named is now accepted rather than mitigated, and
+  that ADR's reasoning is kept in place rather than deleted, because it is the
+  record of what was given up.
+
+  **An expense recorded for a colleague still waits for them to accept it.**
+  The asymmetry is deliberate: time is a record of work somebody did, and a
+  claim is a request for money owed to them. The expense form had no picker
+  either, so it has one too - which is what keeps the inbox reachable at all.
+* **A fee can be charged on a customer or a project**
+  ([ADR-0040](adr/0040-a-fee-is-not-an-hour.md), migration `0022_fees.sql`). A
+  retainer, a fixed deliverable, a licence re-charged to the client: money with
+  no hours behind it. Until now the only way to put one on an invoice was to
+  record it as an expense, which is the wrong record twice over - an expense is
+  a cost somebody incurred and may be owed back, and it lands in the expense
+  reports where it makes every figure about what the work cost wrong by the
+  size of the fee.
+
+  It is charged **alongside** the hours rather than instead of them: the
+  engagement is still billed for its time and this is on top. A fee belongs to
+  a customer or to one of its projects, never both and never neither, which the
+  schema enforces rather than only the Go. It is dated, because "500 a month
+  from March" is three rows by May and a standing row edited in place would
+  silently restate what was already invoiced. A negative fee is a credit, and
+  is allowed - refusing one would mean the only way to correct an over-charge
+  is to delete the record of it.
+
+  It goes on the same billing run as the time: the same stamping, the same
+  all-or-nothing, the same release when a run is voided. The run's total is the
+  invoice total and the fee half is stored beside it, because "how much of that
+  was the retainer" is the first question asked of an invoice months later. The
+  billing screen shows the hours, the fees and the total as three figures for
+  the same reason. A month with a retainer and no hours is now an invoice,
+  which it was not.
+* **Export to a spreadsheet** (`.xlsx`). CSV was the spreadsheet format and it
+  is not one: "7,5" and "1 250,00 SEK" become a column of text the moment a
+  Swedish Excel opens an English export, and the afternoon spent retyping it is
+  the reason people stop exporting. A workbook carries its figures as figures -
+  a date as a date serial, a time as a time, a duration as a number, money as a
+  number of units, billable as a real boolean a filter understands - so a pivot
+  table over the result works without anybody touching a column. The header row
+  is bold, the columns are sized, and an autofilter covers the entries and stops
+  short of the totals so filtering cannot hide them.
+
+  Written by hand like the `.docx` beside it, from `archive/zip` and
+  `encoding/xml`: a library is the obvious alternative and is refused for the
+  reason [ADR-0007](adr/0007-pure-go-document-generation.md) gives. Dates count
+  from 1899-12-30, which absorbs the leap day Lotus 1-2-3 invented in 1900 and
+  every spreadsheet since has reproduced; getting that wrong puts every date a
+  day out, so the arithmetic has its own test against known serials. Verified by
+  two independent readers, and opened in LibreOffice Calc.
+* **An export is named after what it covers.** The filename carried the date
+  range and nothing else, so a downloads folder holding March for three
+  customers held `timetracker-2026-03-01-2026-03-31.pdf` three times over and
+  the only way to tell them apart was to open them. The customer, project or
+  assignment the filter names now goes in front of the dates, slugged so it
+  survives a file system and a mail client - and the document's own title says
+  it too, since a PDF handed to a customer with "Time report" at the top and no
+  name on it is the same problem one layer in. The most specific name wins: a
+  filter naming all three says the assignment, because repeating the customer
+  and the project places nothing the one word has not.
+* **Go to a date, from anywhere.** The day, week and month screens have each
+  carried a date jump under their heading since they were built, and no other
+  screen had one: from Entries or a report, reaching a particular day meant
+  going to a screen that had the control first. It is in the header now, beside
+  the clock and the date - which say what day it is, to its what day to look
+  at. Not on a phone: a date input and its button take a row the chrome row
+  cannot spare, 198 pixels of header becoming 240 on every screen, and the
+  three screens that are actually about a day already answer it nearer the
+  thumb.
 * **The audit trail can be read** (`/audit`, and a history panel on an entry).
   Every mutation has written a row since the first migration, in the same
   transaction as the change, and nothing in the application ever showed one:

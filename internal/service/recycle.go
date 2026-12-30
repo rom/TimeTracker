@@ -40,6 +40,7 @@ var binOrder = map[string][]string{
 	"routine":       {"routines"},
 	"contract_term": {"contract_terms"},
 	"absence":       {"absences"},
+	"fee":           {"fees"},
 }
 
 // DeletedRecord is a thing in the bin, re-exported for the HTTP layer.

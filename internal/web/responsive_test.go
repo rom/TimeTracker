@@ -162,6 +162,45 @@ func ruleFor(css, selector string) string {
 	return ""
 }
 
+// TestTheHeaderDropsItsDateJumpOnAPhone.
+//
+// The one control in the bar that is dropped rather than shrunk, and the one
+// that has to be declared in the right order to be dropped at all: a date
+// input and its button are about 210 pixels, the chrome row is already full,
+// so on a phone it takes a row of its own and the header goes from 198 to 240
+// pixels on every screen.
+//
+// Written after getting it wrong. The rule that hides it was inside the media
+// query and the rule that shows it was below, so the later one won on source
+// order and the control stayed: the measurement said 240px while the
+// stylesheet said otherwise. A declaration order that only shows up as forty
+// pixels in a screenshot is worth a test.
+func TestTheHeaderDropsItsDateJumpOnAPhone(t *testing.T) {
+	css := stylesheet(t)
+
+	base := strings.Index(css, ".topbar-goto {")
+	if base < 0 {
+		t.Fatal(".topbar-goto is no longer in the stylesheet, so this test is " +
+			"not checking what it claims to")
+	}
+	narrow := strings.Index(css, "@media (max-width: 700px)")
+	if narrow < 0 {
+		t.Fatal("no narrow-screen media query")
+	}
+	if base > narrow {
+		t.Error(".topbar-goto is declared after the narrow-screen media query, " +
+			"so the rule that drops it on a phone loses on source order and " +
+			"the header grows by a row there")
+	}
+
+	hidden := css[narrow:]
+	if at := strings.Index(hidden, ".topbar-goto"); at < 0 {
+		t.Error("the narrow-screen rules say nothing about the header's date " +
+			"jump, which costs a phone a whole row of header for a control " +
+			"the day, week and month screens already carry under their heading")
+	}
+}
+
 // TestEveryNavigationLinkSitsInATier.
 //
 // The navigation is two groups - the daily screens, then everything set up
