@@ -46,7 +46,7 @@ func WriteMarkdown(w io.Writer, report Report) error {
 
 	withAmounts := len(report.Totals.AmountsByCurrency) > 0
 
-	for _, group := range groupLines(report.Lines) {
+	for _, group := range groupLines(report.Lines, report.Order) {
 		out.WriteString("## " + escapeMarkdown(group.label) + "\n\n")
 
 		header := []string{"Date", "Assignment", "Description", "Hours"}

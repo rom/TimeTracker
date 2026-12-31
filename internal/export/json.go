@@ -194,15 +194,23 @@ func WriteJSONStream(w io.Writer, stream Stream) error {
 		elapsed.Add(domain.Interval{Start: start, End: start + line.Seconds})
 	}
 
-	if elapsed.OutOfOrder {
+	switch {
+	case stream.Totals != nil:
+		// Already correct: this stream was built from a finished report, which
+		// folded its totals from ascending entries before the lines were
+		// reversed for presentation. Using them as they stand is what lets a
+		// newest-first export exist at all.
+		totals = *stream.Totals
+	case elapsed.OutOfOrder:
 		// The accumulator can only be right for intervals in ascending order,
 		// and the query that feeds it orders them that way. If that ever stops
 		// being true the total is wrong, and a wrong total on an invoice is not
 		// something to discover later.
 		return fmt.Errorf("entries arrived out of order; the elapsed total would be wrong")
+	default:
+		totals.ElapsedSeconds = elapsed.Seconds()
+		totals.OverlapSeconds = totals.SummedSeconds - totals.ElapsedSeconds
 	}
-	totals.ElapsedSeconds = elapsed.Seconds()
-	totals.OverlapSeconds = totals.SummedSeconds - totals.ElapsedSeconds
 
 	closing := "\n  ],\n"
 	if first {

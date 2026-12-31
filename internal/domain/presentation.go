@@ -180,3 +180,35 @@ func NormaliseDayWindow(start, end int) DayWindow {
 	}
 	return DayWindow{StartHour: start, EndHour: end}
 }
+
+// TimesheetOrder is the direction a compiled timesheet's days run in.
+//
+// A presentation choice like the rest of this file, and an instance-wide one
+// rather than a personal preference: it is a property of the document that
+// leaves the building, not of whoever presses the button. A client who gets
+// one timesheet oldest-first and the next newest-first will ask which is
+// right.
+type TimesheetOrder string
+
+// The two directions. Oldest-first is the default, and the zero value, because
+// it is what every export produced before the choice existed.
+const (
+	TimesheetAscending  TimesheetOrder = "asc"
+	TimesheetDescending TimesheetOrder = "desc"
+)
+
+// Descending reports whether the newest day comes first.
+//
+// Asked this way round rather than Ascending, because ascending is both the
+// default and the zero value: a caller that forgets to ask gets the order the
+// application has always produced.
+func (o TimesheetOrder) Descending() bool { return o == TimesheetDescending }
+
+// OrDefault reduces anything unrecognised to ascending, as the rest of this
+// file does: a mistyped query string is not worth an error page.
+func (o TimesheetOrder) OrDefault() TimesheetOrder {
+	if o == TimesheetDescending {
+		return TimesheetDescending
+	}
+	return TimesheetAscending
+}

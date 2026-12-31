@@ -630,6 +630,9 @@ type Settings struct {
 	// drawn in: "red", "blue", "slate" and so on. A key rather than a colour,
 	// so each theme maps it to a value that works on its own background.
 	WeekendColour string
+	// TimesheetOrder is "asc" or "desc": the direction a compiled timesheet's
+	// days run in. An instance default, overridable on one export.
+	TimesheetOrder string
 	// BackupPassword encrypts a backup archive, or is empty for a plain one.
 	// It is deliberately never rendered back into a form
 	// (docs/adr/0030-encrypted-backup-archives.md).
@@ -647,7 +650,7 @@ func (db *DB) GetSettings(ctx context.Context) (Settings, error) {
 		       nav_position, clock_format, date_format,
 		       day_start_hour, day_end_hour, day_overflow,
 		       weekend_recording, weekend_colour, expected_weekly_minutes,
-		       balance_starts_on, backup_password
+		       balance_starts_on, timesheet_order, backup_password
 		FROM settings WHERE id = 1`).
 		Scan(&s.DefaultCurrency, &s.DefaultRounding, &s.DefaultRateMinor, &s.WeekStart,
 			&s.MaxTimerSeconds, &s.IdleSeconds, &remindersEnabled, &s.ReminderHour,
@@ -655,7 +658,7 @@ func (db *DB) GetSettings(ctx context.Context) (Settings, error) {
 			&s.NavPosition, &s.ClockFormat, &s.DateFormat,
 			&s.DayStartHour, &s.DayEndHour, &s.DayOverflow,
 			&weekendRecording, &s.WeekendColour, &s.ExpectedWeeklyMinutes,
-			&s.BalanceStartsOn, &s.BackupPassword)
+			&s.BalanceStartsOn, &s.TimesheetOrder, &s.BackupPassword)
 	if err != nil {
 		return Settings{}, fmt.Errorf("read settings: %w", err)
 	}
@@ -682,7 +685,7 @@ func UpdateSettingsTx(ctx context.Context, db Execer, s Settings) error {
 		       day_start_hour = ?, day_end_hour = ?, day_overflow = ?,
 		       weekend_recording = ?, weekend_colour = ?,
 		       expected_weekly_minutes = ?, balance_starts_on = ?,
-		       backup_password = ?
+		       timesheet_order = ?, backup_password = ?
 		WHERE id = 1`,
 		s.DefaultCurrency, s.DefaultRounding, s.DefaultRateMinor, s.WeekStart,
 		s.MaxTimerSeconds, s.IdleSeconds,
@@ -691,7 +694,8 @@ func UpdateSettingsTx(ctx context.Context, db Execer, s Settings) error {
 		s.NavPosition, s.ClockFormat, s.DateFormat,
 		s.DayStartHour, s.DayEndHour, s.DayOverflow,
 		boolToInt(s.WeekendRecording), s.WeekendColour,
-		s.ExpectedWeeklyMinutes, s.BalanceStartsOn, s.BackupPassword)
+		s.ExpectedWeeklyMinutes, s.BalanceStartsOn,
+		s.TimesheetOrder, s.BackupPassword)
 	return err
 }
 

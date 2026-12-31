@@ -337,6 +337,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		BalanceStartsOn:          balanceDate(r.FormValue("balance_starts_on")),
 		WeekendRecordingDisabled: r.FormValue("weekend_recording") == "",
 		WeekendColour:            r.FormValue("weekend_colour"),
+		TimesheetOrder:           r.FormValue("timesheet_order"),
 
 		// The password field is blank unless somebody typed in it, and blank
 		// means "unchanged". Removing one is the checkbox's job.

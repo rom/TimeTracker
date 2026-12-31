@@ -658,7 +658,10 @@ type entryFilterForm struct {
 	CustomerName   string
 	ProjectName    string
 	AssignmentName string
-	BillableOnly   bool
+	// Order is the direction this export's days run in, carried on the form so
+	// that the preview, the view links and the download links all agree.
+	Order        export.Order
+	BillableOnly bool
 	// Tags and Query drive the search box; UseRegexp switches it from substring
 	// to regular expression. Kind narrows to work, overtime or travel.
 	Tags      string
@@ -741,6 +744,9 @@ func (s *Server) entryFilter(r *http.Request) (service.EntryFilter, entryFilterF
 	form := entryFilterForm{
 		From: r.URL.Query().Get("from"),
 		To:   r.URL.Query().Get("to"),
+		// Read here rather than only in exportMeta, so the preview screen and
+		// the links it renders carry the same direction as the download.
+		Order: s.exportOrder(r),
 	}
 
 	// "all=1" is what the search box in the top bar sends: search everything,

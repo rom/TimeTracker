@@ -72,7 +72,7 @@ func WritePDF(w io.Writer, report Report) error {
 
 	drawPDFTableHead(doc, report)
 
-	groups := groupLines(report.Lines)
+	groups := groupLines(report.Lines, report.Order)
 	for _, group := range groups {
 		// Keep a group heading with at least one of its rows: a heading alone at
 		// the foot of a page is the classic ugly break.
@@ -222,7 +222,7 @@ type lineGroup struct {
 // A flat chronological list is what the screen shows; a document sent to a
 // client wants the work gathered by what it was for. Groups are ordered by
 // label so the same report always reads the same way.
-func groupLines(lines []Line) []lineGroup {
+func groupLines(lines []Line, order Order) []lineGroup {
 	byLabel := map[string]*lineGroup{}
 	for _, line := range lines {
 		label := line.Customer
@@ -246,9 +246,16 @@ func groupLines(lines []Line) []lineGroup {
 		}
 	}
 
+	// Within a group, the days run in the report's direction. The grouping
+	// itself stays alphabetical whichever way the days run: a reader looking
+	// for a customer's block finds it by name, and reversing the blocks as
+	// well would only make it harder.
 	groups := make([]lineGroup, 0, len(byLabel))
 	for _, group := range byLabel {
 		sort.Slice(group.lines, func(i, j int) bool {
+			if order.Descending() {
+				return group.lines[j].Start.Before(group.lines[i].Start)
+			}
 			return group.lines[i].Start.Before(group.lines[j].Start)
 		})
 		groups = append(groups, *group)

@@ -115,6 +115,20 @@
     </div>
     <p class="field-help">{{.T "export.preview.look.help"}}</p>
 
+    {{/* Which way the days run. A link rather than a form control, so it
+         carries the whole filter through the same query the export links are
+         built from, and so the choice is visible in the URL somebody copies.
+
+         The instance default is set in Settings; this overrides it for these
+         documents only. */}}
+    <h2 class="section-heading">{{.T "export.order"}}</h2>
+    <div class="review-actions">
+      <a class="btn {{if .Filter.Order.Descending}}btn-quiet{{else}}btn-primary{{end}}"
+         href="{{.Filter.OrderURL "asc"}}">{{.T "export.order.asc"}}</a>
+      <a class="btn {{if .Filter.Order.Descending}}btn-primary{{else}}btn-quiet{{end}}"
+         href="{{.Filter.OrderURL "desc"}}">{{.T "export.order.desc"}}</a>
+    </div>
+
     {{/* And the downloads themselves, each carrying the same filter this
          preview was built from. */}}
     <h2 class="section-heading">{{.T "export.preview.download"}}</h2>

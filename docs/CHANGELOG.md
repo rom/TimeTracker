@@ -186,6 +186,27 @@ the decision.
   grids have honoured it, but it was labelled only "first day of the week" -
   which leaves somebody to work out for themselves that Monday ends the week
   with the weekend and Saturday starts it with one. It now says so.
+* **A compiled timesheet's days can run either way.** Oldest-first for a
+  timesheet going to a client, newest-first for checking what was recorded last
+  week. An instance default in Settings, overridable for one export from the
+  export preview.
+
+  Two things had to be true for this to work rather than appear to. The
+  document formats group by customer and project, and `groupLines` sorted each
+  group's days ascending whatever the report said - so the choice would have
+  been a no-op in exactly the formats a timesheet is sent as. And `streamOf`,
+  which is how CSV and JSON reach their writers, re-sorted ascending and
+  rebuilt the metadata field by field, dropping the order on the way.
+
+  `Report` now embeds `Meta` instead of repeating its six fields, so metadata
+  travels whole and there is one place to add to rather than two. The lines are
+  reversed only after every total is folded, because the streamed path folds its
+  elapsed total in one pass with `domain.UnionAccumulator`, which is only
+  correct for ascending intervals - and a stream built from a finished report
+  now carries those totals rather than re-folding them. A newest-first export of
+  a streamable format takes the collected path, which is bounded and says so
+  when a report is too large; that is a better answer than quietly ignoring the
+  order asked for.
 * **Time can be recorded for a colleague, and it counts at once**
   ([ADR-0041](adr/0041-time-recorded-for-a-colleague-counts-at-once.md),
   superseding [ADR-0005](adr/0005-proxy-time-entry.md); ASR-008 is changed

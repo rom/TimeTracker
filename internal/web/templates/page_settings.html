@@ -199,6 +199,20 @@
       </label>
       <p class="field-help">{{.T "settings.weekendcolour.hint"}}</p>
 
+      {{/* The direction a compiled timesheet's days run in. Instance-wide
+           rather than personal: it is a property of the document that leaves
+           the building, not of whoever presses the button. The export screen
+           can override it for one document. */}}
+      {{$order := .Settings.TimesheetOrder}}
+      <label>
+        {{.T "settings.timesheetorder"}}
+        <select name="timesheet_order">
+          <option value="asc" {{if ne $order "desc"}}selected{{end}}>{{.T "settings.timesheetorder.asc"}}</option>
+          <option value="desc" {{if eq $order "desc"}}selected{{end}}>{{.T "settings.timesheetorder.desc"}}</option>
+        </select>
+      </label>
+      <p class="field-help">{{.T "settings.timesheetorder.hint"}}</p>
+
       {{/* Hours on the form, minutes in the database: a working week is not
            always a whole number of hours - 37.5 is the common one in several
            countries - and storing hours would mean a float or a lie. */}}

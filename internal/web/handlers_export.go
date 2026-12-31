@@ -96,9 +96,8 @@ func (s *Server) handleExportView(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user, _ := auth.UserFrom(r.Context())
-	meta := s.exportMeta(form, filter, user)
-	report := export.NewReport(meta.Title, meta.From, meta.To,
-		meta.TimeZone, meta.User, entries, s.svc.Now())
+	meta := s.exportMeta(r, form, filter, user)
+	report := export.NewReport(meta, entries, s.svc.Now())
 
 	// Into a buffer, so a failure half way through is an error page rather than
 	// half a document under a 200.
@@ -158,8 +157,8 @@ var maxViewedExportRows = 5000
 
 // exportMeta is the heading a report carries, built once so the download and
 // the inline view cannot disagree about the period they cover.
-func (s *Server) exportMeta(form entryFilterForm, filter service.EntryFilter,
-	user domain.User) export.Meta {
+func (s *Server) exportMeta(r *http.Request, form entryFilterForm,
+	filter service.EntryFilter, user domain.User) export.Meta {
 	title := fmt.Sprintf("Time report %s to %s", form.From, form.To)
 	if scope := form.scopeName(); scope != "" {
 		title = fmt.Sprintf("%s · %s to %s", scope, form.From, form.To)
@@ -171,7 +170,25 @@ func (s *Server) exportMeta(form entryFilterForm, filter service.EntryFilter,
 		To:          filter.To,
 		TimeZone:    user.TimeZone,
 		User:        user.DisplayName,
+		Order:       form.Order,
 	}
+}
+
+// exportOrder is the direction this one export's days run in.
+//
+// The query string if it says, the instance default otherwise. Anything
+// unrecognised degrades to ascending rather than erroring, as every other
+// presentation choice read from a URL does.
+func (s *Server) exportOrder(r *http.Request) export.Order {
+	if asked := r.URL.Query().Get("order"); asked != "" {
+		return export.Order(asked).OrDefault()
+	}
+	settings, err := s.svc.Settings(r.Context())
+	if err != nil {
+		// A settings read that failed is not a reason to refuse a download.
+		return export.OrderAscending
+	}
+	return export.Order(settings.TimesheetOrder).OrDefault()
 }
 
 // scopeName is what the filter narrows to, in words, or empty for everything.
@@ -240,14 +257,24 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	filter.Limit, filter.Offset = 0, 0
 
 	user, _ := auth.UserFrom(r.Context())
-	meta := s.exportMeta(form, filter, user)
+	meta := s.exportMeta(r, form, filter, user)
 
 	// The document formats group by customer and project, which means the last
 	// row read can belong to the first block written - so they have to hold the
 	// whole report. Refused above a stated size rather than attempted: a PDF of
 	// two hundred thousand lines is not a document anybody wants, and running
 	// out of memory is a worse way to find that out than being told.
-	if !format.Streams() || !filter.Streamable() {
+	// Newest-first cannot stream. The streamed path reads rows in the order
+	// the store returns them, ascending, and folds the elapsed total with
+	// domain.UnionAccumulator in a single pass over them - which is only
+	// correct for ascending intervals. Reversing would mean holding the whole
+	// report, which is the thing streaming exists to avoid.
+	//
+	// So a descending export takes the collected path instead, where the
+	// lines are reversed after the arithmetic. That path is bounded and says
+	// so when a report is too large, which is a better answer than quietly
+	// ignoring the order that was asked for.
+	if !format.Streams() || !filter.Streamable() || meta.Order.Descending() {
 		s.writeCollectedExport(w, r, format, filter, meta, form)
 		return
 	}
@@ -305,8 +332,7 @@ func (s *Server) writeCollectedExport(w http.ResponseWriter, r *http.Request,
 		s.fail(w, r, err)
 		return
 	}
-	report := export.NewReport(meta.Title, meta.From, meta.To,
-		meta.TimeZone, meta.User, entries, s.svc.Now())
+	report := export.NewReport(meta, entries, s.svc.Now())
 
 	w.Header().Set("Content-Type", format.ContentType())
 	w.Header().Set("Content-Disposition", contentDisposition(exportFilename(form, format)))
@@ -399,6 +425,17 @@ func (f entryFilterForm) ExportURL(format export.Format) template.URL {
 // of saving it, carrying the whole filter for the same reason ExportURL does.
 func (f entryFilterForm) ViewURL(format export.Format) template.URL {
 	return template.URL("/export/" + string(format) + "/view?" + f.exportQuery())
+}
+
+// OrderURL is this preview with the days running the other way.
+//
+// It carries the whole filter, as the export links do, so switching direction
+// does not quietly widen or narrow what the preview is about. The order is
+// forced rather than read from the form, because this is the control that
+// sets it.
+func (f entryFilterForm) OrderURL(order string) template.URL {
+	f.Order = export.Order(order).OrDefault()
+	return template.URL("/export/preview?" + f.exportQuery())
 }
 
 // PageURL is the link to another page of the same filter.
@@ -510,6 +547,11 @@ func (f entryFilterForm) exportQuery() string {
 	}
 	if f.Kind != "" {
 		values.Set("kind", f.Kind)
+	}
+	// Only when it differs from the default, so an ordinary link stays as
+	// short as it was.
+	if f.Order.Descending() {
+		values.Set("order", string(f.Order))
 	}
 	if f.Query != "" {
 		values.Set("q", f.Query)

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -127,18 +128,49 @@ type Meta struct {
 	From, To    time.Time
 	TimeZone    string
 	User        string
+	// Order is the direction the days run in. Newest-first is what somebody
+	// checking last week's work wants; oldest-first is what a timesheet sent
+	// to a client wants. Neither is right for everyone, so it is a choice.
+	//
+	// Empty means ascending, so a zero Meta behaves as this package always
+	// did.
+	Order Order
 }
+
+// Order is the direction a report's days run in.
+//
+// An alias rather than its own type: the setting it comes from lives in
+// domain with the rest of the presentation choices, and two types that must
+// agree about "desc" is one type too many.
+type Order = domain.TimesheetOrder
+
+// The two directions, re-exported so a caller writing an export does not have
+// to reach into domain for them.
+const (
+	OrderAscending  = domain.TimesheetAscending
+	OrderDescending = domain.TimesheetDescending
+)
 
 // Stream is a report that is written as it is read.
 //
-// Lines arrive in ascending order of start. That is required rather than
-// incidental: the elapsed total is folded in one pass by domain.UnionAccumulator,
-// which is only correct for intervals in ascending order.
+// Lines arrive in ascending order of start unless Totals says otherwise. That
+// is required rather than incidental: a writer with no Totals folds the elapsed
+// total in one pass with domain.UnionAccumulator, which is only correct for
+// intervals in ascending order.
 type Stream struct {
 	Meta  Meta
 	Lines iter.Seq2[Line, error]
 	// Now is the instant a running entry is measured against, as for NewReport.
 	Now time.Time
+	// Totals, when set, are already correct and must be used as they stand
+	// rather than folded from the lines.
+	//
+	// This is what lets a stream run newest-first. A genuinely streamed export
+	// cannot know its totals until the last row, so it folds them as it goes
+	// and needs ascending input; a stream built from a finished Report already
+	// has them, and re-folding would both waste the work and force the order
+	// back to ascending. Set by streamOf, nil on the streaming path.
+	Totals *Summary
 }
 
 // LinesOf turns a sequence of entries into report lines.
@@ -245,17 +277,24 @@ func (f Format) WriteStream(w io.Writer, stream Stream) error {
 func streamOf(report Report) Stream {
 	lines := make([]Line, len(report.Lines))
 	copy(lines, report.Lines)
-	sort.SliceStable(lines, func(i, j int) bool { return lines[i].Start.Before(lines[j].Start) })
+	// In the report's own direction. This used to sort ascending whatever the
+	// report said, and to rebuild Meta field by field - which silently dropped
+	// Order and made the day-order choice a no-op in exactly the two formats
+	// that reach a writer through here. Meta travels whole now, which is why
+	// Report embeds it.
+	sort.SliceStable(lines, func(i, j int) bool {
+		if report.Order.Descending() {
+			return lines[j].Start.Before(lines[i].Start)
+		}
+		return lines[i].Start.Before(lines[j].Start)
+	})
+	totals := report.Totals
 
 	return Stream{
-		Meta: Meta{
-			Title:       report.Title,
-			GeneratedAt: report.GeneratedAt,
-			From:        report.From,
-			To:          report.To,
-			TimeZone:    report.TimeZone,
-			User:        report.User,
-		},
+		Meta: report.Meta,
+		// The report's own totals, so the writer does not re-fold them from
+		// lines that may now be newest-first.
+		Totals: &totals,
 		Lines: func(yield func(Line, error) bool) {
 			for _, line := range lines {
 				if !yield(line, nil) {
@@ -268,18 +307,11 @@ func streamOf(report Report) Stream {
 
 // Report is the single in-memory representation every writer renders.
 type Report struct {
-	// Title is what appears at the head of a rendered document.
-	Title string
-	// GeneratedAt is when this report was produced, in UTC.
-	GeneratedAt time.Time
-	// From and To bound the period. To is exclusive.
-	From time.Time
-	To   time.Time
-	// TimeZone is the IANA zone the period and the per-entry local times are
-	// expressed in, recorded so a reader can reproduce the same figures.
-	TimeZone string
-	// User is who the report is for, when it covers one person.
-	User string
+	// Meta is embedded rather than repeated. It held the same six fields twice
+	// - once here and once for the streamed path - which is two places for a
+	// new one to be added to and one place for it to be forgotten. Embedded
+	// anonymously, so report.Title still reads as report.Title.
+	Meta
 
 	Lines  []Line
 	Totals Summary
@@ -341,15 +373,11 @@ type Summary struct {
 }
 
 // NewReport builds a Report from a set of entries.
-func NewReport(title string, from, to time.Time, timeZone, user string, entries []domain.TimeEntry, now time.Time) Report {
+func NewReport(meta Meta, entries []domain.TimeEntry, now time.Time) Report {
+	meta.GeneratedAt = now.UTC()
 	report := Report{
-		Title:       title,
-		GeneratedAt: now.UTC(),
-		From:        from,
-		To:          to,
-		TimeZone:    timeZone,
-		User:        user,
-		Totals:      Summary{AmountsByCurrency: map[string]int64{}},
+		Meta:   meta,
+		Totals: Summary{AmountsByCurrency: map[string]int64{}},
 	}
 
 	intervals := make([]domain.Interval, 0, len(entries))
@@ -376,6 +404,16 @@ func NewReport(title string, from, to time.Time, timeZone, user string, entries 
 
 	report.Totals.ElapsedSeconds = domain.UnionSeconds(intervals)
 	report.Totals.OverlapSeconds = report.Totals.SummedSeconds - report.Totals.ElapsedSeconds
+
+	// Reversed last, after every total is folded. The totals are computed from
+	// entries in the order the store returned them, which is ascending, and
+	// that is not incidental: the streamed path folds its elapsed total with
+	// domain.UnionAccumulator in one pass, which is only correct for ascending
+	// intervals. Reversing the lines for presentation after the arithmetic is
+	// finished keeps the two paths producing the same figures.
+	if report.Order.Descending() {
+		slices.Reverse(report.Lines)
+	}
 	return report
 }
 

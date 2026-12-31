@@ -127,7 +127,7 @@ func documentXML(report Report) string {
 
 	showAmounts := len(report.Totals.AmountsByCurrency) > 0
 
-	for _, group := range groupLines(report.Lines) {
+	for _, group := range groupLines(report.Lines, report.Order) {
 		paragraph(&body, "Heading1", group.label)
 
 		body.WriteString(`<w:tbl>`)
