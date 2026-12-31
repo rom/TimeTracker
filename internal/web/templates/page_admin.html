@@ -353,8 +353,21 @@
     <input type="checkbox" name="favourite" {{if .Favourite}}checked{{end}}>
     {{$.T "admin.favourite"}}
   </label>
+  {{/* The day the work ended. Recording it does not retire the assignment -
+       the last invoice usually goes out after the work stops - but it puts it
+       on the year-end review, which is where retiring happens. Posted to its
+       own route rather than carried on this form, because declaring work over
+       is a different act from renaming it and reads better in the audit trail
+       as one. */}}
+  <input type="date" name="finished_on" value="{{.FinishedOn}}"
+         form="finish-{{.ID}}" aria-label="{{$.T "admin.finishedon"}}">
   <button type="submit" class="btn btn-primary">{{$.T "action.save"}}</button>
   <a class="btn btn-quiet" href="/admin">{{$.T "action.cancel"}}</a>
+</form>
+<form method="post" action="/assignments/{{.ID}}/finished" id="finish-{{.ID}}"
+      hx-post="/assignments/{{.ID}}/finished">
+  {{template "csrf" $.CSRFToken}}
+  <button type="submit" class="btn btn-small btn-quiet">{{$.T "admin.markfinished"}}</button>
 </form>
 {{end}}
 {{end}}

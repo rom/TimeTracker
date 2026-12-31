@@ -271,8 +271,16 @@ func TestEveryServiceMethodReportsADeadDatabase(t *testing.T) {
 			})
 			return err
 		},
-		"DeleteFee":         func() error { return svc.DeleteFee(ctx, 1) },
-		"Colleagues":        func() error { _, err := svc.Colleagues(ctx); return err },
+		"DeleteFee":     func() error { return svc.DeleteFee(ctx, 1) },
+		"Colleagues":    func() error { _, err := svc.Colleagues(ctx); return err },
+		"YearEndReview": func() error { _, err := svc.YearEndReview(ctx, 2026); return err },
+		"ArchiveAssignments": func() error {
+			_, err := svc.ArchiveAssignments(ctx, []int64{1}, "2026-12-31")
+			return err
+		},
+		"SetAssignmentFinished": func() error {
+			return svc.SetAssignmentFinished(ctx, 1, "2026-12-31")
+		},
 		"BillingRun":        func() error { _, _, err := svc.BillingRun(ctx, 1); return err },
 		"BillingRunSummary": func() error { _, err := svc.BillingRunSummary(ctx, 1); return err },
 		"ParseQuickAdd":     func() error { _, err := svc.ParseQuickAdd(ctx, "2h Development"); return err },

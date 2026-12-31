@@ -1,7 +1,9 @@
 package i18n
 
 import (
+	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -507,4 +509,88 @@ func TestSwedishWritesItsCalendarInLowerCase(t *testing.T) {
 	if got := english.FormatDateLong(when); got != "Monday 12 October 2026" {
 		t.Errorf("English FormatDateLong = %q, want the English spelling", got)
 	}
+}
+
+// TestBothHalvesOfAPluralPairTakeTheSameArguments.
+//
+// Printer.N prepends the count to the arguments before formatting, so both
+// halves of a plural pair have to consume it, and consume it the same way. A
+// ".one" written as words - "Retired one assignment." - reads better in
+// isolation and renders as "Retired one assignment.%!(EXTRA int=1)" in the
+// page, because Sprintf was handed a count the string never used.
+//
+// That has now happened twice, found both times by looking at a rendered page
+// rather than by a test, so it is a test. What is compared is how many
+// arguments each half consumes, rather than whether either consumes any: a
+// pair may legitimately take two - "Recorded one absence, %[2]d days in all"
+// beside "Recorded %d absences, %d days in all" - and a ".one" that skips the
+// count with an explicit index is consuming it as far as Sprintf is concerned.
+//
+// Only keys that have both halves are pairs. "absence.kind.other" is the kind
+// of absence called Other, and has nothing to do with plurals.
+func TestBothHalvesOfAPluralPairTakeTheSameArguments(t *testing.T) {
+	for _, language := range Languages() {
+		raw, err := localeFS.ReadFile("locales/" + language.Code + ".json")
+		if err != nil {
+			t.Fatalf("read %s: %v", language.Code, err)
+		}
+		var catalogue map[string]string
+		if err := json.Unmarshal(raw, &catalogue); err != nil {
+			t.Fatalf("parse %s: %v", language.Code, err)
+		}
+
+		for key, one := range catalogue {
+			base, isOne := strings.CutSuffix(key, ".one")
+			if !isOne {
+				continue
+			}
+			other, ok := catalogue[base+".other"]
+			if !ok {
+				// Not a plural pair: a key that merely ends in ".one".
+				continue
+			}
+
+			if got, want := argsConsumed(one), argsConsumed(other); got != want {
+				t.Errorf("%s/%s: the singular consumes %d argument(s) and the "+
+					"plural %d - Printer.N passes both the count, so the short "+
+					"one renders with an EXTRA or MISSING suffix in the page\n"+
+					"  one:   %q\n  other: %q",
+					language.Code, base, got, want, one, other)
+			}
+			if argsConsumed(one) == 0 {
+				t.Errorf("%s/%s consumes no argument, but Printer.N always "+
+					"passes it the count: %q", language.Code, base, one)
+			}
+		}
+	}
+}
+
+// argsConsumed is how many arguments a format string takes, as Sprintf counts.
+//
+// An explicit index sets the position, so "%[2]d" consumes two: everything up
+// to and including the one it names. A literal "%%" consumes none.
+func argsConsumed(format string) int {
+	consumed, next := 0, 1
+	for i := 0; i < len(format); i++ {
+		if format[i] != '%' {
+			continue
+		}
+		if i+1 < len(format) && format[i+1] == '%' {
+			i++
+			continue
+		}
+		// An explicit argument index, "%[2]d".
+		if i+1 < len(format) && format[i+1] == '[' {
+			if end := strings.IndexByte(format[i:], ']'); end > 0 {
+				if n, err := strconv.Atoi(format[i+2 : i+end]); err == nil {
+					next = n
+				}
+			}
+		}
+		if next > consumed {
+			consumed = next
+		}
+		next++
+	}
+	return consumed
 }

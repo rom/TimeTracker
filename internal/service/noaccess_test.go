@@ -548,8 +548,14 @@ func TestBothSweepsCoverTheSameSurface(t *testing.T) {
 		// asks the membership table exactly the question this sweep would ask
 		// of it. That it offers nobody outside those projects, and never the
 		// actor themselves, is asserted in proxy_test.go.
-		"Colleagues":    true,
-		"ReindexSearch": true, "SaveContractTerms": true,
+		"Colleagues": true,
+		// Year-end archival is administration of the catalogue, bounded by
+		// ActionManage on an assignment - the same authority that creates and
+		// renames one. The review's own query is scoped, and that a manager
+		// sees only their projects' assignments is asserted in yearend_test.go.
+		"YearEndReview": true, "ArchiveAssignments": true,
+		"SetAssignmentFinished": true,
+		"ReindexSearch":         true, "SaveContractTerms": true,
 		"DeleteContractTerms": true, "SaveRoutine": true, "DeleteRoutine": true,
 		"ApplyRoutine": true, "ApplyAllRoutines": true, "CopyDay": true,
 		"CopyWeek": true, "MoveEntries": true, "MoveExpenses": true,

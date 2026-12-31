@@ -150,12 +150,7 @@ func (db *DB) QuickStartAssignments(ctx context.Context, userID int64, since tim
 		limit = 8
 	}
 	rows, err := db.read.QueryContext(ctx, `
-		SELECT a.id, a.project_id, a.name, a.code, a.colour_key, a.icon, a.billable_default,
-		       a.rate_minor, a.sort_order, a.favourite, a.archived_at, a.created_at,
-		       p.name, p.customer_id, c.name, c.currency
-		FROM assignments a
-		JOIN projects  p ON p.id = a.project_id
-		JOIN customers c ON c.id = p.customer_id
+		`+assignmentSelect+`
 		LEFT JOIN (
 			SELECT assignment_id, COUNT(*) AS uses, MAX(started_at) AS last_used
 			FROM time_entries

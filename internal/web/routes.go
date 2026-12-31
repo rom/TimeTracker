@@ -52,6 +52,15 @@ func (s *Server) routes() {
 	mux.HandleFunc("GET /entries", s.handleEntries)
 	mux.HandleFunc("GET /admin", s.handleAdmin)
 
+	// Year-end archival. Assignments that are over keep filling every picker
+	// and every report filter until somebody retires them; this is the screen
+	// that offers them all at once, with the figures needed to decide.
+	mux.HandleFunc("GET /year-end", s.handleYearEnd)
+	mux.HandleFunc("POST /year-end/archive", s.handleArchiveYearEnd)
+	// Declaring an assignment over, which does not retire it: the last invoice
+	// usually goes out after the work stops.
+	mux.HandleFunc("POST /assignments/{id}/finished", s.handleAssignmentFinished)
+
 	// Timers. All state-changing, so all POST: a GET that starts a timer would
 	// fire on a prefetch or a bookmark.
 	mux.HandleFunc("POST /timers/start", s.handleStartTimer)

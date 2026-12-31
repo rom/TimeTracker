@@ -1,0 +1,96 @@
+{{define "content"}}
+<section class="year-end">
+  <div class="screen-head">
+    <h1>{{.T "yearend.title" .YearEnd.Year}}</h1>
+    <div class="screen-head-actions">
+      <a class="btn btn-quiet" href="/year-end?year={{.YearEnd.Previous}}">{{.YearEnd.Previous}}</a>
+      <a class="btn btn-quiet" href="/year-end?year={{.YearEnd.Next}}">{{.YearEnd.Next}}</a>
+    </div>
+  </div>
+
+  {{/* What an archival just did, when one just happened. Shown here rather
+       than flashed: it can skip assignments somebody else retired while this
+       screen was open, and the count of those is the useful part. */}}
+  {{with .Archived}}
+    <p class="notice">
+      {{$.Printer.N "yearend.archived" .Archived}}
+      {{if gt .Skipped 0}} {{$.Printer.N "yearend.skipped" .Skipped}}{{end}}
+    </p>
+  {{end}}
+
+  <p class="field-help">{{.T "yearend.intro"}}</p>
+
+  {{if not .YearEnd.Candidates}}
+    <p class="empty">{{.T "yearend.empty" .YearEnd.Year}}</p>
+  {{else}}
+    <form method="post" action="/year-end/archive?year={{.YearEnd.Year}}">
+      {{template "csrf" .CSRFToken}}
+
+      <div class="grid-scroll">
+      <table class="data-table">
+        <caption class="visually-hidden">{{.T "yearend.title" .YearEnd.Year}}</caption>
+        <thead>
+          <tr>
+            <th scope="col"><span class="visually-hidden">{{.T "yearend.select"}}</span></th>
+            <th scope="col">{{.T "admin.customer"}}</th>
+            <th scope="col">{{.T "admin.assignment"}}</th>
+            <th scope="col">{{.T "yearend.why"}}</th>
+            <th scope="col">{{.T "yearend.lastrecorded"}}</th>
+            <th scope="col" class="num">{{.T "yearend.inyear" .YearEnd.Year}}</th>
+            <th scope="col" class="num">{{.T "yearend.total"}}</th>
+            <th scope="col" class="num">{{.T "yearend.unbilled"}}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .YearEnd.Candidates}}
+            <tr>
+              <td>
+                {{/* Declared-finished is ticked by default and untouched is
+                     not. Somebody said the first list is over; the second is
+                     this screen's guess, and a guess should not retire
+                     anything unless it is looked at. */}}
+                <input type="checkbox" name="assignment" value="{{.Assignment.ID}}"
+                       {{if .Finished}}checked{{end}}
+                       aria-label="{{$.T "yearend.select"}} {{.Assignment.Name}}">
+              </td>
+              <td>{{.Assignment.CustomerName}}</td>
+              <td>{{.Assignment.ProjectName}} / {{.Assignment.Name}}</td>
+              <td>
+                {{if .Finished}}
+                  <span class="badge badge-quiet">{{$.T "yearend.reason.finished"}}</span>
+                  {{if .Assignment.FinishedOn}}<span class="muted">{{.Assignment.FinishedOn}}</span>{{end}}
+                {{else}}
+                  <span class="badge badge-quiet">{{$.T "yearend.reason.untouched"}}</span>
+                {{end}}
+              </td>
+              <td>{{if .LastRecorded}}{{.LastRecorded}}{{else}}<span class="muted">{{$.T "yearend.never"}}</span>{{end}}</td>
+              {{/* Blank rather than "0h 00m", by the same rule as the month
+                   grid: a column of zeros is harder to read than a column with
+                   gaps in it, and on this screen a blank is the point - it is
+                   why the assignment is being offered. */}}
+              <td class="num">{{if gt .Seconds 0}}{{duration .Seconds}}{{end}}</td>
+              <td class="num">{{if gt .TotalSeconds 0}}{{duration .TotalSeconds}}{{end}}</td>
+              <td class="num">
+                {{/* Unbilled time on something about to be retired is usually
+                     a mistake, so it is marked rather than merely printed.
+                     Archiving does not stop it being invoiced; finding out in
+                     February is the bad outcome. */}}
+                {{if gt .Unbilled 0}}
+                  <strong class="warn">{{duration .Unbilled}}</strong>
+                {{end}}
+              </td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+      </div>
+
+      <div class="review-actions">
+        <button type="submit" class="btn btn-primary">{{.T "yearend.archive"}}</button>
+        <a class="btn btn-quiet" href="/admin">{{.T "action.cancel"}}</a>
+      </div>
+      <p class="field-help">{{.T "yearend.archive.help"}}</p>
+    </form>
+  {{end}}
+</section>
+{{end}}

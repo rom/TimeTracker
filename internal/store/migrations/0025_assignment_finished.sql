@@ -1,0 +1,13 @@
+-- When an assignment's work ended.
+--
+-- Distinct from archived_at, which says when it was retired from the pickers.
+-- The two are usually set together at year end, but they answer different
+-- questions: "is this finished?" is a fact about the work, and "does this still
+-- appear in a picker?" is a decision about the interface. An assignment can be
+-- finished and still listed while its last invoice goes out, and it can be
+-- archived without ever having been declared finished.
+--
+-- Nullable rather than a flag, because the date is the useful part: a year-end
+-- review wants to know which assignments finished in the closing year, not
+-- merely that they are over.
+ALTER TABLE assignments ADD COLUMN finished_on TEXT NOT NULL DEFAULT '';

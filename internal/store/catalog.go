@@ -451,10 +451,10 @@ func CreateAssignmentTx(ctx context.Context, db Execer, a domain.Assignment) (do
 	now := time.Now()
 	res, err := db.ExecContext(ctx, `
 		INSERT INTO assignments (project_id, name, code, colour_key, icon, billable_default,
-		                         rate_minor, sort_order, favourite, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		                         rate_minor, sort_order, favourite, finished_on, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.ProjectID, a.Name, a.Code, a.ColourKey, a.Icon, boolToInt(a.BillableDefault),
-		a.RateMinor, a.SortOrder, boolToInt(a.Favourite), formatTime(now))
+		a.RateMinor, a.SortOrder, boolToInt(a.Favourite), a.FinishedOn, formatTime(now))
 	if err != nil {
 		return domain.Assignment{}, fmt.Errorf("create assignment: %w", err)
 	}
@@ -476,10 +476,11 @@ func (db *DB) UpdateAssignment(ctx context.Context, a domain.Assignment) error {
 func UpdateAssignmentTx(ctx context.Context, db Execer, a domain.Assignment) error {
 	res, err := db.ExecContext(ctx, `
 		UPDATE assignments SET project_id = ?, name = ?, code = ?, colour_key = ?, icon = ?,
-		       billable_default = ?, rate_minor = ?, sort_order = ?, favourite = ?
+		       billable_default = ?, rate_minor = ?, sort_order = ?, favourite = ?,
+		       finished_on = ?
 		WHERE id = ?`,
 		a.ProjectID, a.Name, a.Code, a.ColourKey, a.Icon, boolToInt(a.BillableDefault),
-		a.RateMinor, a.SortOrder, boolToInt(a.Favourite), a.ID)
+		a.RateMinor, a.SortOrder, boolToInt(a.Favourite), a.FinishedOn, a.ID)
 	if err != nil {
 		return fmt.Errorf("update assignment: %w", err)
 	}
@@ -509,9 +510,15 @@ func SetAssignmentArchivedTx(ctx context.Context, db Execer, id int64, archived 
 
 // assignmentSelect joins up to the customer so that every assignment carries the
 // full path needed for display, pickers and exports without a second query.
+//
+// Every query that scans an assignment uses this, including the two that add a
+// further join of their own - SQL is happy to take another JOIN after these.
+// They each carried their own copy of the column list until adding one column
+// broke both of them at once, in a Scan that counted sixteen destinations and
+// was handed seventeen.
 const assignmentSelect = `
 	SELECT a.id, a.project_id, a.name, a.code, a.colour_key, a.icon, a.billable_default,
-	       a.rate_minor, a.sort_order, a.favourite, a.archived_at, a.created_at,
+	       a.rate_minor, a.sort_order, a.favourite, a.finished_on, a.archived_at, a.created_at,
 	       p.name, p.customer_id, c.name, c.currency
 	FROM assignments a
 	JOIN projects  p ON p.id = a.project_id
@@ -569,7 +576,7 @@ func scanAssignment(row rowScanner) (domain.Assignment, error) {
 	var createdAt string
 	var billable, favourite int
 	err := row.Scan(&a.ID, &a.ProjectID, &a.Name, &a.Code, &a.ColourKey, &a.Icon, &billable,
-		&a.RateMinor, &a.SortOrder, &favourite, &archivedAt, &createdAt,
+		&a.RateMinor, &a.SortOrder, &favourite, &a.FinishedOn, &archivedAt, &createdAt,
 		&a.ProjectName, &a.CustomerID, &a.CustomerName, &a.Currency)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Assignment{}, ErrNotFound

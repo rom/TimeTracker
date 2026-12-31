@@ -186,6 +186,32 @@ the decision.
   grids have honoured it, but it was labelled only "first day of the week" -
   which leaves somebody to work out for themselves that Monday ends the week
   with the weekend and Saturday starts it with one. It now says so.
+* **A year can be closed.** Assignments that are over kept appearing in every
+  picker, every report filter and every export scope until somebody retired
+  them one at a time; by the third January that is a list nobody reads. There
+  is a Year end screen now that offers what looks finished and retires a ticked
+  set in one go.
+
+  Two rules, because an assignment stops being current in two ways: somebody
+  records the day the work ended, or no time at all was recorded against it in
+  the year. Both lists are offered. Only the declared-finished one is ticked by
+  default - the untouched list is the screen's guess, and a guess should not
+  retire anything unless it is looked at.
+
+  Each row carries what is needed to decide: when time was last recorded, how
+  much the assignment holds in the closing year and altogether, and how much
+  nobody has invoiced yet. Unbilled time is marked rather than merely printed,
+  because retiring something with uninvoiced hours on it is usually a mistake
+  and February is a bad time to find out. An assignment with time recorded
+  after the year under review is never offered, whatever it was declared:
+  retiring work in progress is the one thing this screen must not suggest.
+
+  Recording an assignment as finished does **not** retire it. The last invoice
+  usually goes out after the work stops, and an assignment that vanished from
+  the pickers the moment it was declared over could not be corrected. Retiring
+  stamps the year's last day as the finish date where none was recorded, so the
+  January review does not offer the same assignment again as something that
+  ended in the new year.
 * **An export is addressed to somebody.** A timesheet going to a client now
   carries the client information it is addressed with: customer, point of
   contact, email, phone, billing address, purchase-order reference and the

@@ -244,8 +244,18 @@ type Assignment struct {
 	RateMinor       int64 // 0 means inherit from the project
 	SortOrder       int64
 	Favourite       bool
-	ArchivedAt      *time.Time
-	CreatedAt       time.Time
+	// FinishedOn is the day the work ended, as an ISO date, or empty while it
+	// is still going.
+	//
+	// Separate from ArchivedAt, which says when the assignment stopped
+	// appearing in pickers. The two are usually set together at year end but
+	// answer different questions: whether the work is over is a fact about the
+	// work, and whether it still shows in a picker is a decision about the
+	// interface. An assignment can be finished and still listed while its last
+	// invoice goes out.
+	FinishedOn string
+	ArchivedAt *time.Time
+	CreatedAt  time.Time
 
 	// Denormalised for display; populated by the joining queries.
 	ProjectName  string

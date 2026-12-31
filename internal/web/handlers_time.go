@@ -181,6 +181,10 @@ type pageData struct {
 	ImportPreview       *service.ImportPreview
 	ImportCreateMissing bool
 
+	// YearEnd is the year-end review, and Archived what an archival just did.
+	YearEnd  *service.YearEndReview
+	Archived *service.ArchiveResult
+
 	// Colleagues are the people the actor may record time or an expense for.
 	// Empty when there is nobody - a one-person instance, or a member on no
 	// shared project - and the forms leave the picker out entirely then.

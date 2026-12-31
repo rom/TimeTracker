@@ -151,7 +151,9 @@ func TestAnAssignmentWithoutItsRate(t *testing.T) {
 		},
 		[]string{"ID", "ProjectID", "Name", "Code", "ColourKey", "Icon",
 			"BillableDefault", "SortOrder", "Favourite", "ArchivedAt",
-			"CreatedAt", "ProjectName", "CustomerID", "CustomerName", "Currency"})
+			"CreatedAt", "ProjectName", "CustomerID", "CustomerName", "Currency",
+			"FinishedOn",
+		})
 }
 
 // TestAnEntryForAClient.
