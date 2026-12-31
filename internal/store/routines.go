@@ -179,3 +179,26 @@ func (db *DB) QuickStartAssignments(ctx context.Context, userID int64, since tim
 	}
 	return assignments, rows.Err()
 }
+
+// ListRoutinesForEveryone returns every person's routines, for a backup.
+//
+// As ListPeriodsForEveryone: unscoped, and only for a caller that has already
+// established the right to the whole instance.
+func (db *DB) ListRoutinesForEveryone(ctx context.Context) ([]domain.Routine, error) {
+	rows, err := db.read.QueryContext(ctx,
+		routineSelect+` ORDER BY r.user_id, r.sort_order, r.name COLLATE NOCASE`)
+	if err != nil {
+		return nil, fmt.Errorf("list every routine: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var routines []domain.Routine
+	for rows.Next() {
+		routine, err := scanRoutine(rows)
+		if err != nil {
+			return nil, err
+		}
+		routines = append(routines, routine)
+	}
+	return routines, rows.Err()
+}

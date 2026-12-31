@@ -283,7 +283,11 @@ type ExpenseFilter struct {
 	ProjectID  int64
 	CustomerID int64
 	UserID     int64
-	Limit      int
+	// AllUsers asks for everybody's claims rather than the actor's own. See
+	// EntryFilter.AllUsers: set by the backup, authorised separately, and the
+	// project scope still applies on top.
+	AllUsers bool
+	Limit    int
 }
 
 // Expenses lists the expenses the actor may see.
@@ -305,6 +309,14 @@ func (s *Service) Expenses(ctx context.Context, filter ExpenseFilter) ([]domain.
 			return nil, notFoundFor(err)
 		}
 		subjectID = filter.UserID
+	}
+	if filter.AllUsers {
+		if err := s.authz.Can(ctx, auth.ActionView, auth.Resource{
+			Type: "expense", ProjectID: filter.ProjectID, CustomerID: filter.CustomerID,
+		}); err != nil {
+			return nil, notFoundFor(err)
+		}
+		subjectID = 0
 	}
 
 	scope, err := s.effectiveScope(ctx)

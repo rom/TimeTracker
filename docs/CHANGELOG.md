@@ -186,6 +186,39 @@ the decision.
   grids have honoured it, but it was labelled only "first day of the week" -
   which leaves somebody to work out for themselves that Monday ends the week
   with the weekend and Saturday starts it with one. It now says so.
+* **A database moves between installations with its attribution intact** - and
+  carries everybody's work, which it did not.
+
+  Asked to double-check that a complete database could be handed to a colleague
+  to invoice from, I round-tripped two installations and found two bugs, the
+  second much worse than the first.
+
+  **The records carried no person.** A backup said which customer, project and
+  assignment an hour belonged to and never whose hour it was, so a restore
+  attributed everything to whoever ran it. That did not merely lose
+  information, it asserted something false - and it defeated the whole point of
+  handing the file over. Entries, expenses, leave and submitted weeks now carry
+  their person, with a roster of the people named, matched on email and then on
+  display name. Somebody with no match is created as an **inactive person
+  record with no password**: a name, not a way in, which is why this does not
+  contradict the rule that a backup must not multiply credentials. An
+  administrator gives them a password on the users screen if they should be
+  able to sign in. A name that cannot be resolved falls back to the restoring
+  user and the restore *says so*, once per file.
+
+  **And a backup of a team held one person's work.** Every personal record type
+  - entries, expenses, leave, routines, submitted weeks - defaulted to the
+  backing-up user's own, so an administrator's backup of a two-person instance
+  contained one person's hours while the file declared its scope "everything".
+  It survived the earlier completeness work because every test of that work
+  used a single-user fixture, where own-only and everybody's are the same set.
+  The filters can now ask for everybody, authorised separately and still
+  bounded by project scope, and the archive's README no longer claims that "a
+  restore attributes what it writes to whoever runs it".
+
+  Verified end to end on two live server-mode installations with different
+  administrators: both people's hours cross over, each still attributed to the
+  person who worked them, and a restored person is refused at the login screen.
 * **A year can be read in one place, printed and exported.** A Year in review
   screen that answers two questions the existing summary could not answer
   together: which customers, projects and assignments had time recorded against
@@ -431,6 +464,10 @@ the decision.
   writes to whoever runs it, which makes a backup a single-person document in a
   multi-person instance. That was true before and is now at least true of the
   same set of records throughout.
+
+  *(No longer true: attribution travels, and a backup carries everybody's work
+  - see the entry above on moving a database between installations. This
+  paragraph is kept as the record of what was true then.)*
 
   One cause worth recording: `CreateEntryTx` listed its columns explicitly and
   had never been given `billing_run_id`, so the field was silently dropped on

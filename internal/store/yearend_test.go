@@ -100,3 +100,62 @@ func TestAnAssignmentWithNoTimeIsAbsentFromTheActivity(t *testing.T) {
 		t.Errorf("an empty instance reports %d assignments with activity", len(activity))
 	}
 }
+
+// The instance-wide listings a backup needs.
+//
+// Each exists because its per-user sibling was what the backup called, so an
+// administrator's backup of a multi-person instance carried one person's
+// records while declaring itself complete.
+func TestTheInstanceWideListingsSeeEverybody(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+
+	user, assignment := seed(t, db)
+	other, err := db.CreateUser(ctx, domain.User{
+		DisplayName: "Colleague", Role: domain.RoleMember,
+		TimeZone: "UTC", Theme: "light", Active: true,
+	})
+	if err != nil {
+		t.Fatalf("second user: %v", err)
+	}
+
+	for _, id := range []int64{user.ID, other.ID} {
+		if _, err := db.CreateRoutine(ctx, domain.Routine{
+			UserID: id, AssignmentID: assignment.ID, Name: "Standup",
+			Weekdays: []int{1, 2, 3, 4, 5}, StartTime: "09:00", DurationSeconds: 900,
+			Active: true,
+		}); err != nil {
+			t.Fatalf("routine for %d: %v", id, err)
+		}
+		if err := db.UpsertPeriod(ctx, domain.TimesheetPeriod{
+			UserID: id, WeekStart: "2026-03-09", Status: domain.PeriodSubmitted,
+		}); err != nil {
+			t.Fatalf("period for %d: %v", id, err)
+		}
+	}
+
+	routines, err := db.ListRoutinesForEveryone(ctx)
+	if err != nil {
+		t.Fatalf("routines: %v", err)
+	}
+	if len(routines) != 2 {
+		t.Errorf("%d routines, want both people's", len(routines))
+	}
+
+	periods, err := db.ListPeriodsForEveryone(ctx)
+	if err != nil {
+		t.Fatalf("periods: %v", err)
+	}
+	if len(periods) != 2 {
+		t.Errorf("%d submitted weeks, want both people's", len(periods))
+	}
+
+	// The per-user listings still narrow, which is what every screen wants.
+	own, err := db.ListRoutines(ctx, user.ID, false)
+	if err != nil {
+		t.Fatalf("own routines: %v", err)
+	}
+	if len(own) != 1 {
+		t.Errorf("%d of the first user's routines, want 1", len(own))
+	}
+}

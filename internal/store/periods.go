@@ -315,3 +315,20 @@ func repeatPlaceholders(n int) string {
 	}
 	return string(out)
 }
+
+// ListPeriodsForEveryone returns every person's weeks, for a backup.
+//
+// No limit and no user: a backup of a multi-person instance that carried only
+// the backing-up user's weeks would restore elsewhere with everybody else's
+// submitted weeks reopened, which is the locked-week guarantee quietly undone.
+//
+// Unscoped on purpose, and so only for a caller that has already established
+// the right to the whole instance - which today is the backup, whose own
+// permission check is AuthorizeBackup.
+func (db *DB) ListPeriodsForEveryone(ctx context.Context) ([]domain.TimesheetPeriod, error) {
+	rows, err := db.read.QueryContext(ctx, periodSelect+` ORDER BY p.week_start DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("list every timesheet period: %w", err)
+	}
+	return collectPeriods(rows)
+}

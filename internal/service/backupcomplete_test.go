@@ -2,6 +2,8 @@ package service
 
 import (
 	"bytes"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -426,5 +428,219 @@ func TestARestoredCustomerKeepsWhoToAddressItTo(t *testing.T) {
 			t.Errorf("the %s did not survive the restore: got %q, want %q",
 				field.name, field.got, field.want)
 		}
+	}
+}
+
+// TestARestoredHourStillKnowsWhoseItIs.
+//
+// Found by round-tripping two installations: every record came back attributed
+// to whoever restored it, because nothing in the file said whose it was. That
+// did not merely lose information - it asserted something false, and it
+// defeated the main reason to hand the file to somebody else, which is for
+// them to invoice from it.
+func TestARestoredHourStillKnowsWhoseItIs(t *testing.T) {
+	source := newServerFixture(t)
+	assignment, colleague := source.team(t)
+
+	// An hour of the administrator's own, and an hour of the colleague's.
+	if _, err := source.svc.CreateEntry(source.ctx, EntryInput{
+		AssignmentID: assignment.ID, StartedAt: source.now,
+		DurationSeconds: 3600, Billable: true, Note: "Mine",
+	}); err != nil {
+		t.Fatalf("record mine: %v", err)
+	}
+	if _, err := source.svc.CreateEntry(source.asUser(colleague), EntryInput{
+		AssignmentID: assignment.ID, StartedAt: source.now.Add(2 * time.Hour),
+		DurationSeconds: 7200, Billable: true, Note: "Theirs",
+	}); err != nil {
+		t.Fatalf("record theirs: %v", err)
+	}
+
+	var buf bytes.Buffer
+	if err := source.svc.WriteBackup(source.ctx, &buf, BackupOptions{}); err != nil {
+		t.Fatalf("write backup: %v", err)
+	}
+
+	// The file names both people.
+	var carried Backup
+	if err := json.Unmarshal(buf.Bytes(), &carried); err != nil {
+		t.Fatalf("parse the backup: %v", err)
+	}
+	roster := map[string]bool{}
+	for _, person := range carried.People {
+		roster[person.Name] = true
+	}
+	if !roster[colleague.DisplayName] {
+		t.Errorf("the roster does not name the colleague: %+v", carried.People)
+	}
+	for _, entry := range carried.TimeEntries {
+		if entry.Person == "" {
+			t.Errorf("an entry carries no person: %+v", entry)
+		}
+	}
+
+	// Into a second, separate installation.
+	target := newServerFixture(t)
+	result, err := target.svc.Restore(target.ctx, bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+
+	// The colleague exists there now, as a name rather than as a way in.
+	people, err := target.db.ListUsers(target.ctx)
+	if err != nil {
+		t.Fatalf("list users: %v", err)
+	}
+	var restored *domain.User
+	for i := range people {
+		if people[i].DisplayName == colleague.DisplayName {
+			restored = &people[i]
+		}
+	}
+	if restored == nil {
+		t.Fatalf("the colleague was not restored; %d people exist: %+v", len(people), people)
+	}
+	if restored.Active {
+		t.Error("a restored person is active, so a backup file has created a " +
+			"login where there was none")
+	}
+	if result.People == 0 {
+		t.Error("the restore reports adding nobody")
+	}
+
+	// And the hours are theirs, not the restoring user's.
+	entries, err := target.svc.Entries(target.ctx, EntryFilter{
+		From: source.now.AddDate(0, 0, -1), To: source.now.AddDate(0, 0, 2),
+		UserID: restored.ID,
+	})
+	if err != nil {
+		t.Fatalf("their entries: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("%d entries attributed to the colleague, want 1", len(entries))
+	}
+	if entries[0].DurationSeconds != 7200 {
+		t.Errorf("the colleague's entry is %ds, want 7200 - the wrong hour was "+
+			"attributed to them", entries[0].DurationSeconds)
+	}
+	if entries[0].Note != "Theirs" {
+		t.Errorf("the colleague's entry reads %q", entries[0].Note)
+	}
+}
+
+// A file written before attribution travelled still restores, with its records
+// attributed to whoever restores it - and says so rather than leaving somebody
+// to discover it on an invoice.
+func TestAFileWithNoAttributionSaysWhereItsHoursWent(t *testing.T) {
+	source := newFixture(t)
+	source.record(t, "2026-03-10", 2*3600)
+
+	var buf bytes.Buffer
+	if err := source.svc.WriteBackup(source.ctx, &buf, BackupOptions{}); err != nil {
+		t.Fatalf("write backup: %v", err)
+	}
+
+	// Strip the roster, as an older file has none, but leave the records'
+	// person names in place: that is exactly the shape that cannot be
+	// resolved.
+	var carried Backup
+	if err := json.Unmarshal(buf.Bytes(), &carried); err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	carried.People = nil
+	for i := range carried.TimeEntries {
+		carried.TimeEntries[i].Person = "Somebody Else"
+	}
+	stripped, err := json.Marshal(carried)
+	if err != nil {
+		t.Fatalf("re-encode: %v", err)
+	}
+
+	target := newFixture(t)
+	result, err := target.svc.Restore(target.ctx, bytes.NewReader(stripped))
+	if err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if result.Entries == 0 {
+		t.Fatal("the hours did not come back at all")
+	}
+
+	var said bool
+	for _, problem := range result.Problems {
+		if strings.Contains(problem, "Somebody Else") {
+			said = true
+		}
+	}
+	if !said {
+		t.Errorf("the restore did not say whose records it reattributed: %v",
+			result.Problems)
+	}
+}
+
+// TestABackupOfATeamHoldsTheWholeTeamsWork.
+//
+// The bug this is named after: every personal record type defaulted to the
+// backing-up user's own, so an administrator's backup of a two-person instance
+// held one person's hours - while the file declared its scope "everything".
+//
+// It survived the completeness work because every test of that work used a
+// single-user fixture, where own-only and everybody's are the same set. This
+// one uses a team on purpose.
+func TestABackupOfATeamHoldsTheWholeTeamsWork(t *testing.T) {
+	f := newServerFixture(t)
+	assignment, colleague := f.team(t)
+	theirs := f.asUser(colleague)
+
+	if _, err := f.svc.CreateEntry(f.ctx, EntryInput{
+		AssignmentID: assignment.ID, StartedAt: f.now,
+		DurationSeconds: 3600, Note: "Mine",
+	}); err != nil {
+		t.Fatalf("record mine: %v", err)
+	}
+	if _, err := f.svc.CreateEntry(theirs, EntryInput{
+		AssignmentID: assignment.ID, StartedAt: f.now.Add(2 * time.Hour),
+		DurationSeconds: 7200, Note: "Theirs",
+	}); err != nil {
+		t.Fatalf("record theirs: %v", err)
+	}
+
+	// An expense and a week of theirs too, since each record type had its own
+	// copy of the same mistake.
+	if _, err := f.svc.CreateExpense(theirs, ExpenseInput{
+		ProjectID: assignment.ProjectID, SpentOn: f.now.Format("2006-01-02"),
+		Category: "travel", Description: "Their taxi", Amount: "100",
+	}); err != nil {
+		t.Fatalf("their expense: %v", err)
+	}
+
+	backup, err := f.svc.CreateBackup(f.ctx, BackupOptions{})
+	if err != nil {
+		t.Fatalf("backup: %v", err)
+	}
+
+	if len(backup.TimeEntries) != 2 {
+		notes := make([]string, 0, len(backup.TimeEntries))
+		for _, entry := range backup.TimeEntries {
+			notes = append(notes, entry.Note)
+		}
+		t.Errorf("the backup holds %d entries (%v), want both people's - a file "+
+			"that says its scope is everything and carries one person's hours is "+
+			"the failure this test is named after", len(backup.TimeEntries), notes)
+	}
+
+	var theirExpense bool
+	for _, expense := range backup.Expenses {
+		if expense.Description == "Their taxi" {
+			theirExpense = true
+		}
+	}
+	if !theirExpense {
+		t.Errorf("the backup holds %d expenses and none of them is the "+
+			"colleague's", len(backup.Expenses))
+	}
+
+	// And the scope it declares is the scope it has.
+	if !backup.Scope.Everything {
+		t.Errorf("the backup does not declare itself complete: %+v", backup.Scope)
 	}
 }
