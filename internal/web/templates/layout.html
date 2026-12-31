@@ -152,6 +152,7 @@
       {{end}}
       <a href="/routines" {{if eq .Active "routines"}}class="active" aria-current="page"{{end}}>{{.T "nav.routines"}}</a>
       <a href="/reports" {{if eq .Active "reports"}}class="active" aria-current="page"{{end}}>{{.T "nav.reports"}}</a>
+      <a href="/reports/year" {{if eq .Active "yearoverview"}}class="active" aria-current="page"{{end}}>{{.T "nav.yearoverview"}}</a>
       {{/* Billing sits in the quiet tier beside the reports: it is read far
            more often than it is written, and it is nobody's daily screen.
            Offered only to somebody who administers a customer, because

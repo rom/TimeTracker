@@ -181,6 +181,9 @@ type pageData struct {
 	ImportPreview       *service.ImportPreview
 	ImportCreateMissing bool
 
+	// YearOverview is one year read several ways at once.
+	YearOverview *service.YearOverview
+
 	// YearEnd is the year-end review, and Archived what an archival just did.
 	YearEnd  *service.YearEndReview
 	Archived *service.ArchiveResult

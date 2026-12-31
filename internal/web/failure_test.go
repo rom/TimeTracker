@@ -54,6 +54,7 @@ var screens = []string{
 	"/audit", "/audit?actor=1&action=time_entry.create&from=2026-03-01&to=2026-03-31",
 	"/import", "/calendar", "/users",
 	"/year-end", "/year-end?year=2026",
+	"/reports/year", "/reports/year?year=2026", "/reports/year/export.csv",
 	"/entries/1/edit", "/customers/1/edit", "/projects/1/edit", "/assignments/1/edit",
 	"/terms/customer/1", "/terms/project/1",
 	"/export/preview", "/export/csv", "/export/json", "/export/ical",

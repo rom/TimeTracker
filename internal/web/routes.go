@@ -217,6 +217,10 @@ func (s *Server) routes() {
 	// about engagements rather than about timesheets, and the only thing it
 	// shares with the approval report is the audience.
 	mux.HandleFunc("GET /reports/budgets", s.handleBudgetReport)
+	// One year read four ways at once: the roll call of who was worked for,
+	// and the hours per customer, per project, per assignment and per month.
+	mux.HandleFunc("GET /reports/year", s.handleYearOverview)
+	mux.HandleFunc("GET /reports/year/export.csv", s.handleYearOverviewExport)
 	mux.HandleFunc("POST /approvals/approve", s.handleApproveWeek)
 	mux.HandleFunc("POST /approvals/reject", s.handleRejectWeek)
 	mux.HandleFunc("POST /approvals/reopen", s.handleReopenWeek)

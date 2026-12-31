@@ -186,6 +186,37 @@ the decision.
   grids have honoured it, but it was labelled only "first day of the week" -
   which leaves somebody to work out for themselves that Monday ends the week
   with the weekend and Saturday starts it with one. It now says so.
+* **A year can be read in one place, printed and exported.** A Year in review
+  screen that answers two questions the existing summary could not answer
+  together: which customers, projects and assignments had time recorded against
+  them in a given year - a roll call, nested three levels deep - and where the
+  hours went, compiled per customer, per project, per assignment and per month.
+  All four are shown at once rather than behind a picker, because reading the
+  same year four ways is the point and the expensive part happens once.
+
+  Months are the one grouping with an order of their own, so they run
+  chronologically rather than largest-first: a year read month by month is a
+  shape, and sorting it by size destroys the thing somebody opened it to see.
+
+  The export is the **compilation**, not the entries behind it, as one table
+  with the dimension as a column: blocks separated by blank lines read well on
+  paper and break every parser, while a dimension column stays sortable in a
+  spreadsheet. The entries are still one click away.
+
+  **There is a print stylesheet now** - there was none at all, so printing any
+  screen put the whole navigation, the search box and every button on the
+  paper, and cut tables in half across page breaks. Written for every screen
+  rather than just this one: ink on paper whatever theme the screen is in,
+  repeated table headings across a break, and the horizontal scroller released
+  so a wide table uses the width of the page.
+
+  While building the monthly compilation: **a summary row that spans currencies
+  used to print their sum under whichever currency it saw first.** A customer,
+  project or assignment row cannot span currencies, but a month or a person row
+  crosses customers and can - November holding Swedish and Dutch work reported
+  "8165.00 SEK" for kronor plus euros. Such a row now says "Several currencies"
+  instead, on the reports screen too, where grouping by person had the same
+  exposure all along. The hours were never affected.
 * **A year can be closed.** Assignments that are over kept appearing in every
   picker, every report filter and every export scope until somebody retired
   them one at a time; by the third January that is a list nobody reads. There

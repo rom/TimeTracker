@@ -39,11 +39,18 @@ const (
 	// GroupByPerson totals by who did the work, which is the one grouping that
 	// crosses customers rather than dividing them.
 	GroupByPerson GroupBy = "person"
+	// GroupByMonth totals by calendar month. The one grouping whose rows have
+	// a natural order of their own, which is why it is sorted chronologically
+	// rather than largest-first: a year read month by month is a shape - the
+	// quiet July, the heavy November - and sorting it by size destroys exactly
+	// the thing somebody opened it to see.
+	GroupByMonth GroupBy = "month"
 )
 
 // Groupings are the dimensions offered, in the order a picker should show them.
 var Groupings = []GroupBy{
 	GroupByCustomer, GroupByProject, GroupByAssignment, GroupByPerson,
+	GroupByMonth,
 }
 
 // OrDefault reduces an unrecognised grouping to the customer, which is the one
@@ -82,6 +89,15 @@ type SummaryRow struct {
 	// the figures leave the service rather than a column the template hides.
 	AmountMinor int64
 	Currency    string
+	// Mixed says this row's money spans more than one currency, so AmountMinor
+	// is a sum of unlike things and must not be printed as a figure.
+	//
+	// A customer, project or assignment row cannot span currencies - a
+	// customer has one. A month or a person row can: November holds Swedish
+	// work and Dutch work, and this row used to report their sum under
+	// whichever currency it happened to see first, which is how a report
+	// states a number that is true of nothing.
+	Mixed bool
 	// Percent is this group's share of the report's total seconds.
 	Percent int
 }
@@ -147,6 +163,10 @@ func (s *Service) Summarise(ctx context.Context, from, to time.Time, group Group
 		}
 		if row.Currency == "" {
 			row.Currency = entry.Currency
+		} else if row.Currency != entry.Currency {
+			// Unlike the report-wide Mixed below, this is about one row: its
+			// hours are still right and its money is not a figure.
+			row.Mixed = true
 		}
 		if report.Currency == "" {
 			report.Currency = entry.Currency
@@ -172,7 +192,14 @@ func (s *Service) Summarise(ctx context.Context, from, to time.Time, group Group
 	// Largest first, and by label when two are equal so the order is stable
 	// between requests: a report that reshuffles on reload is one nobody
 	// trusts with a figure.
+	//
+	// Except by month, which is sorted chronologically by its key. Months have
+	// an order of their own and reading a year in size order destroys the
+	// shape somebody opened it to see.
 	sort.Slice(report.Rows, func(a, b int) bool {
+		if group == GroupByMonth {
+			return report.Rows[a].Key < report.Rows[b].Key
+		}
 		if report.Rows[a].Seconds != report.Rows[b].Seconds {
 			return report.Rows[a].Seconds > report.Rows[b].Seconds
 		}
@@ -197,6 +224,13 @@ func groupOf(entry domain.TimeEntry, group GroupBy) (key, label, detail, colour 
 		// By name rather than by id, because the name is what the report says
 		// and two accounts with one name is a different problem.
 		return "person:" + entry.UserName, nameOr(entry.UserName), "", ""
+	case GroupByMonth:
+		// The local day's month, so an entry started late on the 31st in a
+		// zone behind UTC falls in the month its own timesheet shows it in.
+		// The key sorts chronologically as text, which is what the sort below
+		// relies on.
+		day := entry.LocalDay()
+		return "month:" + day.Format("2006-01"), day.Format("January 2006"), "", ""
 	default:
 		return "customer:" + entry.CustomerName, nameOr(entry.CustomerName), "", entry.ColourKey
 	}

@@ -166,6 +166,11 @@ var exemptGoTotals = map[string]string{
 		"submitted. A Counts guard here would make every one of those figures " +
 		"zero, which is the opposite of what the screen is for; the week's own " +
 		"total beside them comes from WeekView, which does consult it",
+	"rollCall": "re-totals rows of a SummaryReport, not entries. Summarise " +
+		"already applied Counts when it built them - these are its output, and " +
+		"a row has no status to consult. The nesting is arithmetic over " +
+		"figures that are already correct, and the test above asserts the " +
+		"totals it produces match the compilation printed beside it",
 	"describeBackup": "sums the entries inside an archive file, which are not " +
 		"stored entries and whose statuses travel with them. The figure answers " +
 		"\"how much is in this file\", so a Counts guard would make it disagree " +
