@@ -1455,6 +1455,17 @@ input[type="text"], input[type="date"], input[type="time"], select {
 /* The correction screen stacks its fields and labels them visibly. A row of
    bare inputs is fine for adding time in a hurry; it is the wrong shape for
    checking a value that is already wrong. */
+/* A full-width band inside a wrapping flex form, so a related group of fields
+   starts on its own line rather than trailing after the short ones. The
+   customer's client-information fields use it: they are a different kind of
+   fact from the colour and the code beside them, and reading them as one
+   block is the point. */
+.form-row-wide {
+  flex: 1 1 100%;
+  display: flex; gap: var(--gap-sm); flex-wrap: wrap; align-items: center;
+}
+.form-row-wide input { flex: 1 1 10rem; min-width: 0; }
+
 .entry-form-full { display: block; max-width: 34rem; }
 .entry-form-full .field { margin-bottom: var(--gap); }
 .entry-form-full .field label { display: block; margin-bottom: 3px; font-weight: 600; font-size: 0.9em; }
@@ -2240,4 +2251,83 @@ kbd {
   .mainnav { order: 3; width: 100%; }
   .entry-form, .filter { flex-direction: column; align-items: stretch; }
   .totals { gap: var(--gap); }
+}
+
+/* ------------------------------------------------------------------ print --
+
+   There was no print stylesheet at all until the yearly overview, which is
+   explicitly a thing people print and hand to an accountant. Printing any
+   screen before this put the whole navigation, the search box and every button
+   on the paper, and cut tables in half across pages.
+
+   Written once for every screen rather than for that one, because a page that
+   prints badly is a page somebody prints badly at the worst moment, and the
+   rules below are the same for all of them. */
+@media print {
+  /* Ink on paper, whatever theme the screen is in. A dark theme printed as a
+     dark theme empties a toner cartridge to produce something nobody can
+     read. */
+  :root {
+    --bg: #fff;
+    --surface: #fff;
+    --surface-raised: #fff;
+    --text: #000;
+    --text-muted: #333;
+    --border: #999;
+  }
+
+  body { background: #fff; color: #000; }
+
+  /* Anything that only works by being clicked. The nav, the search, the
+     buttons, the help launcher and anything a screen marks itself. */
+  .mainnav,
+  .topbar-right,
+  .topbar-goto,
+  .topbar-search,
+  .skip-link,
+  .no-print,
+  .btn,
+  button {
+    display: none !important;
+  }
+
+  /* The header keeps its title and loses its furniture, so the first page says
+     what it is. */
+  .topbar {
+    position: static;
+    border-bottom: 1px solid #999;
+    padding: 0 0 6px;
+  }
+
+  main { padding: 0; max-width: none; }
+
+  /* A table that runs over a page break keeps its headings on the next one.
+     Without this the second page of a long compilation is a wall of unlabelled
+     figures - the same failure the PDF export's repeating header exists to
+     prevent. */
+  thead { display: table-header-group; }
+  tfoot { display: table-footer-group; }
+  tr { page-break-inside: avoid; }
+
+  /* The screen's horizontal scroller is meaningless on paper: let the table
+     use the width of the page instead of clipping to a box nobody can
+     scroll. */
+  .grid-scroll { overflow: visible !important; }
+  table { width: 100%; border-collapse: collapse; }
+
+  /* A heading alone at the foot of a page is a heading on the wrong page. */
+  h1, h2, h3 { page-break-after: avoid; }
+
+  /* Each compilation starts where it can, rather than being split from its own
+     heading. */
+  .section-heading { margin-top: 1.2em; }
+
+  /* A screen-reader label is for a screen reader, not for paper: these are
+     clipped to a pixel on screen, which a print renderer does not always
+     honour - "Search" turned up as a word in the printed header. */
+  .visually-hidden { display: none !important; }
+
+  /* A link's href is not useful on paper, and "Export the year (/export/csv
+     ?from=...)" is worse than nothing. */
+  a[href]::after { content: none !important; }
 }

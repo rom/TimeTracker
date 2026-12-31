@@ -181,6 +181,13 @@ type pageData struct {
 	ImportPreview       *service.ImportPreview
 	ImportCreateMissing bool
 
+	// YearOverview is one year read several ways at once.
+	YearOverview *service.YearOverview
+
+	// YearEnd is the year-end review, and Archived what an archival just did.
+	YearEnd  *service.YearEndReview
+	Archived *service.ArchiveResult
+
 	// Colleagues are the people the actor may record time or an expense for.
 	// Empty when there is nobody - a one-person instance, or a member on no
 	// shared project - and the forms leave the picker out entirely then.
@@ -658,7 +665,18 @@ type entryFilterForm struct {
 	CustomerName   string
 	ProjectName    string
 	AssignmentName string
-	BillableOnly   bool
+	// Order is the direction this export's days run in, carried on the form so
+	// that the preview, the view links and the download links all agree.
+	Order export.Order
+	// Header is the client information the document is addressed with, filled
+	// in by nameTheScope from the filter's customer and overridable per
+	// export.
+	Header export.Header
+	// StoredHeader is what the customer's own record says, before this
+	// export's overrides were applied. Kept so a link carries only what was
+	// genuinely overridden rather than the whole letterhead.
+	StoredHeader export.Header
+	BillableOnly bool
 	// Tags and Query drive the search box; UseRegexp switches it from substring
 	// to regular expression. Kind narrows to work, overtime or travel.
 	Tags      string
@@ -741,6 +759,9 @@ func (s *Server) entryFilter(r *http.Request) (service.EntryFilter, entryFilterF
 	form := entryFilterForm{
 		From: r.URL.Query().Get("from"),
 		To:   r.URL.Query().Get("to"),
+		// Read here rather than only in exportMeta, so the preview screen and
+		// the links it renders carry the same direction as the download.
+		Order: s.exportOrder(r),
 	}
 
 	// "all=1" is what the search box in the top bar sends: search everything,

@@ -66,7 +66,9 @@ type SettingsInput struct {
 	// an ISO date. Empty shows no balance at all, which is both the default
 	// and how it is turned off again: naming the day is the same act as
 	// turning it on.
-	BalanceStartsOn          string
+	BalanceStartsOn string
+	// TimesheetOrder is "asc" or "desc".
+	TimesheetOrder           string
 	WeekendRecordingDisabled bool
 	// WeekendColour is a palette key for the day numbers of a weekend.
 	WeekendColour string
@@ -207,6 +209,7 @@ func (s *Service) UpdateSettings(ctx context.Context, in SettingsInput) error {
 		BalanceStartsOn:       balanceStart,
 		WeekendRecording:      !in.WeekendRecordingDisabled,
 		WeekendColour:         weekendColour,
+		TimesheetOrder:        string(domain.TimesheetOrder(in.TimesheetOrder).OrDefault()),
 		BackupPassword:        backupPassword,
 	}
 	// Audited: a rounding or rate default changes what future work is worth, so

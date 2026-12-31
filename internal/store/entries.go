@@ -657,12 +657,7 @@ func (db *DB) RecentAssignments(ctx context.Context, userID int64, since time.Ti
 		limit = 10
 	}
 	rows, err := db.read.QueryContext(ctx, `
-		SELECT a.id, a.project_id, a.name, a.code, a.colour_key, a.icon, a.billable_default,
-		       a.rate_minor, a.sort_order, a.favourite, a.archived_at, a.created_at,
-		       p.name, p.customer_id, c.name, c.currency
-		FROM assignments a
-		JOIN projects  p ON p.id = a.project_id
-		JOIN customers c ON c.id = p.customer_id
+		`+assignmentSelect+`
 		JOIN (
 			SELECT assignment_id, MAX(started_at) AS last_used
 			FROM time_entries

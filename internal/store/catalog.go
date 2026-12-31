@@ -121,6 +121,7 @@ func scanUser(row rowScanner) (domain.User, error) {
 // The HasTerms flag is a correlated EXISTS rather than a join, so a customer
 // with fifty dated revisions still produces one row.
 const customerColumns = `id, name, code, currency, colour_key, icon, notes, rate_minor,
+	contact_name, contact_email, contact_phone, billing_address, reference,
 	EXISTS (SELECT 1 FROM contract_terms t
 	         WHERE t.scope = 'customer' AND t.scope_id = customers.id),
 	archived_at, created_at`
@@ -144,9 +145,13 @@ func (db *DB) CreateCustomer(ctx context.Context, c domain.Customer) (domain.Cus
 func CreateCustomerTx(ctx context.Context, db Execer, c domain.Customer) (domain.Customer, error) {
 	now := time.Now()
 	res, err := db.ExecContext(ctx, `
-		INSERT INTO customers (name, code, currency, colour_key, icon, notes, rate_minor, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.Name, c.Code, c.Currency, c.ColourKey, c.Icon, c.Notes, c.RateMinor, formatTime(now))
+		INSERT INTO customers (name, code, currency, colour_key, icon, notes, rate_minor,
+		       contact_name, contact_email, contact_phone, billing_address, reference,
+		       created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.Name, c.Code, c.Currency, c.ColourKey, c.Icon, c.Notes, c.RateMinor,
+		c.ContactName, c.ContactEmail, c.ContactPhone, c.BillingAddress, c.Reference,
+		formatTime(now))
 	if err != nil {
 		return domain.Customer{}, fmt.Errorf("create customer: %w", err)
 	}
@@ -168,9 +173,12 @@ func (db *DB) UpdateCustomer(ctx context.Context, c domain.Customer) error {
 func UpdateCustomerTx(ctx context.Context, db Execer, c domain.Customer) error {
 	res, err := db.ExecContext(ctx, `
 		UPDATE customers SET name = ?, code = ?, currency = ?, colour_key = ?, icon = ?,
-		       notes = ?, rate_minor = ?
+		       notes = ?, rate_minor = ?, contact_name = ?, contact_email = ?,
+		       contact_phone = ?, billing_address = ?, reference = ?
 		WHERE id = ?`,
-		c.Name, c.Code, c.Currency, c.ColourKey, c.Icon, c.Notes, c.RateMinor, c.ID)
+		c.Name, c.Code, c.Currency, c.ColourKey, c.Icon, c.Notes, c.RateMinor,
+		c.ContactName, c.ContactEmail, c.ContactPhone, c.BillingAddress, c.Reference,
+		c.ID)
 	if err != nil {
 		return fmt.Errorf("update customer: %w", err)
 	}
@@ -263,7 +271,9 @@ func scanCustomer(row rowScanner) (domain.Customer, error) {
 	var createdAt string
 	var hasTerms int
 	err := row.Scan(&c.ID, &c.Name, &c.Code, &c.Currency, &c.ColourKey, &c.Icon,
-		&c.Notes, &c.RateMinor, &hasTerms, &archivedAt, &createdAt)
+		&c.Notes, &c.RateMinor,
+		&c.ContactName, &c.ContactEmail, &c.ContactPhone, &c.BillingAddress, &c.Reference,
+		&hasTerms, &archivedAt, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Customer{}, ErrNotFound
 	}
@@ -441,10 +451,10 @@ func CreateAssignmentTx(ctx context.Context, db Execer, a domain.Assignment) (do
 	now := time.Now()
 	res, err := db.ExecContext(ctx, `
 		INSERT INTO assignments (project_id, name, code, colour_key, icon, billable_default,
-		                         rate_minor, sort_order, favourite, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		                         rate_minor, sort_order, favourite, finished_on, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.ProjectID, a.Name, a.Code, a.ColourKey, a.Icon, boolToInt(a.BillableDefault),
-		a.RateMinor, a.SortOrder, boolToInt(a.Favourite), formatTime(now))
+		a.RateMinor, a.SortOrder, boolToInt(a.Favourite), a.FinishedOn, formatTime(now))
 	if err != nil {
 		return domain.Assignment{}, fmt.Errorf("create assignment: %w", err)
 	}
@@ -466,10 +476,11 @@ func (db *DB) UpdateAssignment(ctx context.Context, a domain.Assignment) error {
 func UpdateAssignmentTx(ctx context.Context, db Execer, a domain.Assignment) error {
 	res, err := db.ExecContext(ctx, `
 		UPDATE assignments SET project_id = ?, name = ?, code = ?, colour_key = ?, icon = ?,
-		       billable_default = ?, rate_minor = ?, sort_order = ?, favourite = ?
+		       billable_default = ?, rate_minor = ?, sort_order = ?, favourite = ?,
+		       finished_on = ?
 		WHERE id = ?`,
 		a.ProjectID, a.Name, a.Code, a.ColourKey, a.Icon, boolToInt(a.BillableDefault),
-		a.RateMinor, a.SortOrder, boolToInt(a.Favourite), a.ID)
+		a.RateMinor, a.SortOrder, boolToInt(a.Favourite), a.FinishedOn, a.ID)
 	if err != nil {
 		return fmt.Errorf("update assignment: %w", err)
 	}
@@ -499,9 +510,15 @@ func SetAssignmentArchivedTx(ctx context.Context, db Execer, id int64, archived 
 
 // assignmentSelect joins up to the customer so that every assignment carries the
 // full path needed for display, pickers and exports without a second query.
+//
+// Every query that scans an assignment uses this, including the two that add a
+// further join of their own - SQL is happy to take another JOIN after these.
+// They each carried their own copy of the column list until adding one column
+// broke both of them at once, in a Scan that counted sixteen destinations and
+// was handed seventeen.
 const assignmentSelect = `
 	SELECT a.id, a.project_id, a.name, a.code, a.colour_key, a.icon, a.billable_default,
-	       a.rate_minor, a.sort_order, a.favourite, a.archived_at, a.created_at,
+	       a.rate_minor, a.sort_order, a.favourite, a.finished_on, a.archived_at, a.created_at,
 	       p.name, p.customer_id, c.name, c.currency
 	FROM assignments a
 	JOIN projects  p ON p.id = a.project_id
@@ -559,7 +576,7 @@ func scanAssignment(row rowScanner) (domain.Assignment, error) {
 	var createdAt string
 	var billable, favourite int
 	err := row.Scan(&a.ID, &a.ProjectID, &a.Name, &a.Code, &a.ColourKey, &a.Icon, &billable,
-		&a.RateMinor, &a.SortOrder, &favourite, &archivedAt, &createdAt,
+		&a.RateMinor, &a.SortOrder, &favourite, &a.FinishedOn, &archivedAt, &createdAt,
 		&a.ProjectName, &a.CustomerID, &a.CustomerName, &a.Currency)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Assignment{}, ErrNotFound
@@ -630,6 +647,9 @@ type Settings struct {
 	// drawn in: "red", "blue", "slate" and so on. A key rather than a colour,
 	// so each theme maps it to a value that works on its own background.
 	WeekendColour string
+	// TimesheetOrder is "asc" or "desc": the direction a compiled timesheet's
+	// days run in. An instance default, overridable on one export.
+	TimesheetOrder string
 	// BackupPassword encrypts a backup archive, or is empty for a plain one.
 	// It is deliberately never rendered back into a form
 	// (docs/adr/0030-encrypted-backup-archives.md).
@@ -647,7 +667,7 @@ func (db *DB) GetSettings(ctx context.Context) (Settings, error) {
 		       nav_position, clock_format, date_format,
 		       day_start_hour, day_end_hour, day_overflow,
 		       weekend_recording, weekend_colour, expected_weekly_minutes,
-		       balance_starts_on, backup_password
+		       balance_starts_on, timesheet_order, backup_password
 		FROM settings WHERE id = 1`).
 		Scan(&s.DefaultCurrency, &s.DefaultRounding, &s.DefaultRateMinor, &s.WeekStart,
 			&s.MaxTimerSeconds, &s.IdleSeconds, &remindersEnabled, &s.ReminderHour,
@@ -655,7 +675,7 @@ func (db *DB) GetSettings(ctx context.Context) (Settings, error) {
 			&s.NavPosition, &s.ClockFormat, &s.DateFormat,
 			&s.DayStartHour, &s.DayEndHour, &s.DayOverflow,
 			&weekendRecording, &s.WeekendColour, &s.ExpectedWeeklyMinutes,
-			&s.BalanceStartsOn, &s.BackupPassword)
+			&s.BalanceStartsOn, &s.TimesheetOrder, &s.BackupPassword)
 	if err != nil {
 		return Settings{}, fmt.Errorf("read settings: %w", err)
 	}
@@ -682,7 +702,7 @@ func UpdateSettingsTx(ctx context.Context, db Execer, s Settings) error {
 		       day_start_hour = ?, day_end_hour = ?, day_overflow = ?,
 		       weekend_recording = ?, weekend_colour = ?,
 		       expected_weekly_minutes = ?, balance_starts_on = ?,
-		       backup_password = ?
+		       timesheet_order = ?, backup_password = ?
 		WHERE id = 1`,
 		s.DefaultCurrency, s.DefaultRounding, s.DefaultRateMinor, s.WeekStart,
 		s.MaxTimerSeconds, s.IdleSeconds,
@@ -691,7 +711,8 @@ func UpdateSettingsTx(ctx context.Context, db Execer, s Settings) error {
 		s.NavPosition, s.ClockFormat, s.DateFormat,
 		s.DayStartHour, s.DayEndHour, s.DayOverflow,
 		boolToInt(s.WeekendRecording), s.WeekendColour,
-		s.ExpectedWeeklyMinutes, s.BalanceStartsOn, s.BackupPassword)
+		s.ExpectedWeeklyMinutes, s.BalanceStartsOn,
+		s.TimesheetOrder, s.BackupPassword)
 	return err
 }
 

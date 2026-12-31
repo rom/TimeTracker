@@ -150,12 +150,7 @@ func (db *DB) QuickStartAssignments(ctx context.Context, userID int64, since tim
 		limit = 8
 	}
 	rows, err := db.read.QueryContext(ctx, `
-		SELECT a.id, a.project_id, a.name, a.code, a.colour_key, a.icon, a.billable_default,
-		       a.rate_minor, a.sort_order, a.favourite, a.archived_at, a.created_at,
-		       p.name, p.customer_id, c.name, c.currency
-		FROM assignments a
-		JOIN projects  p ON p.id = a.project_id
-		JOIN customers c ON c.id = p.customer_id
+		`+assignmentSelect+`
 		LEFT JOIN (
 			SELECT assignment_id, COUNT(*) AS uses, MAX(started_at) AS last_used
 			FROM time_entries
@@ -183,4 +178,27 @@ func (db *DB) QuickStartAssignments(ctx context.Context, userID int64, since tim
 		assignments = append(assignments, a)
 	}
 	return assignments, rows.Err()
+}
+
+// ListRoutinesForEveryone returns every person's routines, for a backup.
+//
+// As ListPeriodsForEveryone: unscoped, and only for a caller that has already
+// established the right to the whole instance.
+func (db *DB) ListRoutinesForEveryone(ctx context.Context) ([]domain.Routine, error) {
+	rows, err := db.read.QueryContext(ctx,
+		routineSelect+` ORDER BY r.user_id, r.sort_order, r.name COLLATE NOCASE`)
+	if err != nil {
+		return nil, fmt.Errorf("list every routine: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var routines []domain.Routine
+	for rows.Next() {
+		routine, err := scanRoutine(rows)
+		if err != nil {
+			return nil, err
+		}
+		routines = append(routines, routine)
+	}
+	return routines, rows.Err()
 }

@@ -16,6 +16,14 @@ import (
 // The natural streaming format: a header and then one row per entry, with
 // nothing at the end that depends on what came before. Rows go to the writer as
 // they arrive, so a decade of entries costs no more memory than one.
+// The client information is deliberately not written here.
+//
+// CSV is one table and nothing else. Label-and-value lines above the header
+// row would break every parser that reads these files - a spreadsheet import,
+// a script, the application's own importer - for the sake of prose nobody
+// reads in a CSV anyway. A caller who wants the client information in a
+// machine-readable export has JSON, which carries it as a structured object,
+// or XLSX, which carries it on a sheet of its own.
 func WriteCSVStream(w io.Writer, stream Stream) error {
 	if _, err := w.Write([]byte{0xEF, 0xBB, 0xBF}); err != nil {
 		return fmt.Errorf("write BOM: %w", err)

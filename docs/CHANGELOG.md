@@ -186,6 +186,143 @@ the decision.
   grids have honoured it, but it was labelled only "first day of the week" -
   which leaves somebody to work out for themselves that Monday ends the week
   with the weekend and Saturday starts it with one. It now says so.
+* **A database moves between installations with its attribution intact** - and
+  carries everybody's work, which it did not.
+
+  Asked to double-check that a complete database could be handed to a colleague
+  to invoice from, I round-tripped two installations and found two bugs, the
+  second much worse than the first.
+
+  **The records carried no person.** A backup said which customer, project and
+  assignment an hour belonged to and never whose hour it was, so a restore
+  attributed everything to whoever ran it. That did not merely lose
+  information, it asserted something false - and it defeated the whole point of
+  handing the file over. Entries, expenses, leave and submitted weeks now carry
+  their person, with a roster of the people named, matched on email and then on
+  display name. Somebody with no match is created as an **inactive person
+  record with no password**: a name, not a way in, which is why this does not
+  contradict the rule that a backup must not multiply credentials. An
+  administrator gives them a password on the users screen if they should be
+  able to sign in. A name that cannot be resolved falls back to the restoring
+  user and the restore *says so*, once per file.
+
+  **And a backup of a team held one person's work.** Every personal record type
+  - entries, expenses, leave, routines, submitted weeks - defaulted to the
+  backing-up user's own, so an administrator's backup of a two-person instance
+  contained one person's hours while the file declared its scope "everything".
+  It survived the earlier completeness work because every test of that work
+  used a single-user fixture, where own-only and everybody's are the same set.
+  The filters can now ask for everybody, authorised separately and still
+  bounded by project scope, and the archive's README no longer claims that "a
+  restore attributes what it writes to whoever runs it".
+
+  Verified end to end on two live server-mode installations with different
+  administrators: both people's hours cross over, each still attributed to the
+  person who worked them, and a restored person is refused at the login screen.
+* **A year can be read in one place, printed and exported.** A Year in review
+  screen that answers two questions the existing summary could not answer
+  together: which customers, projects and assignments had time recorded against
+  them in a given year - a roll call, nested three levels deep - and where the
+  hours went, compiled per customer, per project, per assignment and per month.
+  All four are shown at once rather than behind a picker, because reading the
+  same year four ways is the point and the expensive part happens once.
+
+  Months are the one grouping with an order of their own, so they run
+  chronologically rather than largest-first: a year read month by month is a
+  shape, and sorting it by size destroys the thing somebody opened it to see.
+
+  The export is the **compilation**, not the entries behind it, as one table
+  with the dimension as a column: blocks separated by blank lines read well on
+  paper and break every parser, while a dimension column stays sortable in a
+  spreadsheet. The entries are still one click away.
+
+  **There is a print stylesheet now** - there was none at all, so printing any
+  screen put the whole navigation, the search box and every button on the
+  paper, and cut tables in half across page breaks. Written for every screen
+  rather than just this one: ink on paper whatever theme the screen is in,
+  repeated table headings across a break, and the horizontal scroller released
+  so a wide table uses the width of the page.
+
+  While building the monthly compilation: **a summary row that spans currencies
+  used to print their sum under whichever currency it saw first.** A customer,
+  project or assignment row cannot span currencies, but a month or a person row
+  crosses customers and can - November holding Swedish and Dutch work reported
+  "8165.00 SEK" for kronor plus euros. Such a row now says "Several currencies"
+  instead, on the reports screen too, where grouping by person had the same
+  exposure all along. The hours were never affected.
+* **A year can be closed.** Assignments that are over kept appearing in every
+  picker, every report filter and every export scope until somebody retired
+  them one at a time; by the third January that is a list nobody reads. There
+  is a Year end screen now that offers what looks finished and retires a ticked
+  set in one go.
+
+  Two rules, because an assignment stops being current in two ways: somebody
+  records the day the work ended, or no time at all was recorded against it in
+  the year. Both lists are offered. Only the declared-finished one is ticked by
+  default - the untouched list is the screen's guess, and a guess should not
+  retire anything unless it is looked at.
+
+  Each row carries what is needed to decide: when time was last recorded, how
+  much the assignment holds in the closing year and altogether, and how much
+  nobody has invoiced yet. Unbilled time is marked rather than merely printed,
+  because retiring something with uninvoiced hours on it is usually a mistake
+  and February is a bad time to find out. An assignment with time recorded
+  after the year under review is never offered, whatever it was declared:
+  retiring work in progress is the one thing this screen must not suggest.
+
+  Recording an assignment as finished does **not** retire it. The last invoice
+  usually goes out after the work stops, and an assignment that vanished from
+  the pickers the moment it was declared over could not be corrected. Retiring
+  stamps the year's last day as the finish date where none was recorded, so the
+  January review does not offer the same assignment again as something that
+  ended in the new year.
+* **An export is addressed to somebody.** A timesheet going to a client now
+  carries the client information it is addressed with: customer, point of
+  contact, email, phone, billing address, purchase-order reference and the
+  billing rate that applies. The period was always printed, so the header does
+  not repeat it.
+
+  The contact details are stored on the customer, because they are a property
+  of the relationship rather than of one document, and are editable on the
+  export preview for one document only - the stand-in approving while somebody
+  is on leave, a reference that differs for one invoice. Nothing typed there is
+  saved, and a link carries only the fields that genuinely differ from the
+  stored ones, so a later correction on the customer still reaches a bookmarked
+  link.
+
+  Where it appears differs by format, deliberately. PDF, DOCX and Markdown
+  print it as a letterhead block. JSON carries it as a structured object, since
+  a consumer wants the reference in a field rather than in prose; the schema
+  version stays at 1.0, because a field that is merely added does not bump it.
+  XLSX puts it on a second sheet called Details - rows above the table would
+  shift every cell reference, push the totals row down and break the autofilter.
+  **CSV carries no header at all**, on purpose and with a test that says so:
+  label lines above the column header would break every parser that reads these
+  files.
+
+  The rate is resolved from the narrowest level that sets one - assignment,
+  then project, then customer - matching how rate resolution already works.
+* **A compiled timesheet's days can run either way.** Oldest-first for a
+  timesheet going to a client, newest-first for checking what was recorded last
+  week. An instance default in Settings, overridable for one export from the
+  export preview.
+
+  Two things had to be true for this to work rather than appear to. The
+  document formats group by customer and project, and `groupLines` sorted each
+  group's days ascending whatever the report said - so the choice would have
+  been a no-op in exactly the formats a timesheet is sent as. And `streamOf`,
+  which is how CSV and JSON reach their writers, re-sorted ascending and
+  rebuilt the metadata field by field, dropping the order on the way.
+
+  `Report` now embeds `Meta` instead of repeating its six fields, so metadata
+  travels whole and there is one place to add to rather than two. The lines are
+  reversed only after every total is folded, because the streamed path folds its
+  elapsed total in one pass with `domain.UnionAccumulator`, which is only
+  correct for ascending intervals - and a stream built from a finished report
+  now carries those totals rather than re-folding them. A newest-first export of
+  a streamable format takes the collected path, which is bounded and says so
+  when a report is too large; that is a better answer than quietly ignoring the
+  order asked for.
 * **Time can be recorded for a colleague, and it counts at once**
   ([ADR-0041](adr/0041-time-recorded-for-a-colleague-counts-at-once.md),
   superseding [ADR-0005](adr/0005-proxy-time-entry.md); ASR-008 is changed
@@ -327,6 +464,10 @@ the decision.
   writes to whoever runs it, which makes a backup a single-person document in a
   multi-person instance. That was true before and is now at least true of the
   same set of records throughout.
+
+  *(No longer true: attribution travels, and a backup carries everybody's work
+  - see the entry above on moving a database between installations. This
+  paragraph is kept as the record of what was true then.)*
 
   One cause worth recording: `CreateEntryTx` listed its columns explicitly and
   had never been given `billing_run_id`, so the field was silently dropped on

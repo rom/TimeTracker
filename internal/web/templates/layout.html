@@ -143,8 +143,16 @@
         <a href="/approvals" {{if eq .Active "approvals"}}class="active" aria-current="page"{{end}}>{{.T "nav.approvals"}}</a>
       {{end}}
       <a href="/admin"   {{if eq .Active "admin"}}class="active" aria-current="page"{{end}}>{{.T "nav.admin"}}</a>
+      {{/* Year-end archival, beside the catalogue it tidies. Offered only to
+           somebody who may retire an assignment - an administrator, or a
+           manager of the project it belongs to - because the screen refuses
+           everybody else and a link that 403s is worse than no link. */}}
+      {{if .CanManage}}
+        <a href="/year-end" {{if eq .Active "yearend"}}class="active" aria-current="page"{{end}}>{{.T "nav.yearend"}}</a>
+      {{end}}
       <a href="/routines" {{if eq .Active "routines"}}class="active" aria-current="page"{{end}}>{{.T "nav.routines"}}</a>
       <a href="/reports" {{if eq .Active "reports"}}class="active" aria-current="page"{{end}}>{{.T "nav.reports"}}</a>
+      <a href="/reports/year" {{if eq .Active "yearoverview"}}class="active" aria-current="page"{{end}}>{{.T "nav.yearoverview"}}</a>
       {{/* Billing sits in the quiet tier beside the reports: it is read far
            more often than it is written, and it is nobody's daily screen.
            Offered only to somebody who administers a customer, because

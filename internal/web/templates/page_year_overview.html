@@ -1,0 +1,117 @@
+{{define "content"}}
+{{with .YearOverview}}
+<section class="year-overview">
+  <div class="screen-head">
+    <h1>{{$.T "yearoverview.title" .Year}}</h1>
+    <div class="screen-head-actions no-print">
+      <a class="btn btn-quiet" href="/reports/year?year={{.Previous}}">{{.Previous}}</a>
+      <a class="btn btn-quiet" href="/reports/year?year={{.Next}}">{{.Next}}</a>
+      {{/* Printing is the browser's own, which is why there is a print
+           stylesheet rather than a second rendering of this page: the figures
+           on paper should be the figures on screen, and a separate print view
+           is a second place for them to diverge. */}}
+      <button type="button" class="btn btn-quiet" data-print>{{$.T "action.print"}}</button>
+      {{/* The compilation, not the entries behind it: the export links on the
+           entries screen give those, and they are a different document. */}}
+      <a class="btn btn-primary"
+         href="/reports/year/export.csv?year={{.Year}}">{{$.T "yearoverview.export"}}</a>
+      <a class="btn btn-quiet"
+         href="/export/preview?from={{.Year}}-01-01&amp;to={{.Year}}-12-31">{{$.T "yearoverview.exportentries"}}</a>
+    </div>
+  </div>
+
+  {{/* The year in one line, repeated at the top of the printout. */}}
+  <p class="year-total">
+    {{$.T "yearoverview.total" (duration .Totals.SummedSeconds)}}
+    {{if and $.YearOverview.Money (not .Mixed)}}
+      · {{money .AmountMinor .Currency}}
+    {{end}}
+  </p>
+
+  {{if not .Worked}}
+    <p class="empty">{{$.T "yearoverview.empty" .Year}}</p>
+  {{else}}
+
+  {{/* ---- the roll call ------------------------------------------------- */}}
+  <h2 class="section-heading">{{$.T "yearoverview.workedon"}}</h2>
+  <p class="field-help">{{$.T "yearoverview.workedon.help" .Year}}</p>
+  <ul class="roll-call">
+    {{range .Worked}}
+      <li>
+        <span class="roll-customer">{{.Name}}</span>
+        <span class="roll-hours">{{duration .Seconds}}</span>
+        <ul>
+          {{range .Projects}}
+            <li>
+              <span class="roll-project">{{.Name}}</span>
+              <span class="roll-hours">{{duration .Seconds}}</span>
+              <ul>
+                {{range .Assignments}}
+                  <li>
+                    <span class="roll-assignment">{{.Name}}</span>
+                    <span class="roll-hours">{{duration .Seconds}}</span>
+                  </li>
+                {{end}}
+              </ul>
+            </li>
+          {{end}}
+        </ul>
+      </li>
+    {{end}}
+  </ul>
+
+  {{/* ---- the hour compilations ------------------------------------------ */}}
+  {{range $dimension := .Order}}
+    {{$report := index $.YearOverview.By $dimension}}
+    <h2 class="section-heading">{{$.T (printf "yearoverview.by.%s" $dimension)}}</h2>
+    <div class="grid-scroll">
+      <table class="data-table">
+        <caption class="visually-hidden">{{$.T (printf "yearoverview.by.%s" $dimension)}}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{{$.T (printf "reports.group.%s" $dimension)}}</th>
+            <th scope="col" class="num">{{$.T "reports.hours"}}</th>
+            <th scope="col" class="num">{{$.T "reports.share"}}</th>
+            {{if $.YearOverview.Money}}<th scope="col" class="num">{{$.T "reports.amount"}}</th>{{end}}
+          </tr>
+        </thead>
+        <tbody>
+          {{range $report.Rows}}
+            <tr>
+              <td>
+                {{.Label}}
+                {{if .Detail}}<span class="muted">{{.Detail}}</span>{{end}}
+              </td>
+              <td class="num">{{duration .Seconds}}</td>
+              <td class="num">{{.Percent}}%</td>
+              {{if $.YearOverview.Money}}
+                <td class="num">
+                  {{/* As the reports screen: a row that spans currencies has
+                       no single figure to print. */}}
+                  {{if .Mixed}}{{$.T "reports.mixed"}}
+                  {{else if .AmountMinor}}{{money .AmountMinor .Currency}}{{end}}
+                </td>
+              {{end}}
+            </tr>
+          {{end}}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">{{$.T "reports.total"}}</th>
+            <td class="num">{{duration $report.Totals.SummedSeconds}}</td>
+            <td class="num"></td>
+            {{if $.YearOverview.Money}}
+              <td class="num">
+                {{if $report.Mixed}}{{$.T "reports.mixed"}}{{else}}{{money $report.AmountMinor $report.Currency}}{{end}}
+              </td>
+            {{end}}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  {{end}}
+
+  {{end}}
+</section>
+{{end}}
+{{end}}

@@ -268,3 +268,48 @@ func TestEveryNavigationLinkSitsInATier(t *testing.T) {
 			"the grouping costs a row that the links would not")
 	}
 }
+
+// TestThePrintStylesheetHidesWhatOnlyWorksByBeingClicked.
+//
+// There was no @media print rule at all until the yearly overview, which is
+// explicitly a thing people print and hand to an accountant. Printing any
+// screen before it put the whole navigation, the search box and every button
+// on the paper.
+//
+// Asserted against the stylesheet rather than a rendered page, as the other
+// tests in this file are: a rendering check needs a browser, and what is being
+// guarded is that these rules exist at all and have not been deleted by
+// somebody tidying the file.
+func TestThePrintStylesheetHidesWhatOnlyWorksByBeingClicked(t *testing.T) {
+	css, err := staticFS.ReadFile("static/css/app.css")
+	if err != nil {
+		t.Fatalf("read the stylesheet: %v", err)
+	}
+	start := strings.Index(string(css), "@media print")
+	if start < 0 {
+		t.Fatal("there is no print stylesheet, so every screen prints its navigation")
+	}
+	block := string(css)[start:]
+
+	for _, selector := range []string{
+		".mainnav",      // the whole navigation
+		".topbar-right", // the clock, the theme picker, the help button
+		".topbar-search",
+		".no-print", // what a screen marks itself
+		"button",
+	} {
+		if !strings.Contains(block, selector) {
+			t.Errorf("the print stylesheet does not hide %s", selector)
+		}
+	}
+
+	// A table that runs over a page break keeps its headings, which is the
+	// same failure the PDF export's repeating header exists to prevent.
+	if !strings.Contains(block, "table-header-group") {
+		t.Error("a printed table does not repeat its headings across a page break")
+	}
+	// The screen's horizontal scroller is meaningless on paper.
+	if !strings.Contains(block, ".grid-scroll") {
+		t.Error("a wide table is still clipped to a scroller nobody can scroll on paper")
+	}
+}

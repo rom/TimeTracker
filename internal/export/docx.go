@@ -125,9 +125,15 @@ func documentXML(report Report) string {
 	}
 	paragraph(&body, "Meta", "Generated "+report.GeneratedAt.Format("2006-01-02 15:04")+" UTC")
 
+	// The client information, in the same Meta style as the lines above it, so
+	// the letterhead reads as one block rather than as two.
+	for _, field := range report.Header.Fields() {
+		paragraph(&body, "Meta", field.Label+": "+field.Value)
+	}
+
 	showAmounts := len(report.Totals.AmountsByCurrency) > 0
 
-	for _, group := range groupLines(report.Lines) {
+	for _, group := range groupLines(report.Lines, report.Order) {
 		paragraph(&body, "Heading1", group.label)
 
 		body.WriteString(`<w:tbl>`)

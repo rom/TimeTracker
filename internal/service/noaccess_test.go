@@ -251,6 +251,13 @@ func TestSomebodyWithNoProjectsReachesNoneOfThem(t *testing.T) {
 			out, err := svc.Summarise(ctx, f.now.AddDate(0, 0, -30), f.now, GroupByCustomer)
 			return answer{len(out.Rows), ""}, err
 		},
+		"YearOverview": func() (answer, error) {
+			// Four Summarise calls over one year, so this asserts the same
+			// thing Summarise's own entry does: that the overview inherits the
+			// entry search's scoping rather than having opened one of its own.
+			out, err := svc.YearOverview(ctx, f.now.Year())
+			return answer{len(out.Worked), ""}, err
+		},
 		"Routines": func() (answer, error) {
 			out, err := svc.Routines(ctx, false)
 			return answer{len(out), ""}, err
@@ -548,8 +555,14 @@ func TestBothSweepsCoverTheSameSurface(t *testing.T) {
 		// asks the membership table exactly the question this sweep would ask
 		// of it. That it offers nobody outside those projects, and never the
 		// actor themselves, is asserted in proxy_test.go.
-		"Colleagues":    true,
-		"ReindexSearch": true, "SaveContractTerms": true,
+		"Colleagues": true,
+		// Year-end archival is administration of the catalogue, bounded by
+		// ActionManage on an assignment - the same authority that creates and
+		// renames one. The review's own query is scoped, and that a manager
+		// sees only their projects' assignments is asserted in yearend_test.go.
+		"YearEndReview": true, "ArchiveAssignments": true,
+		"SetAssignmentFinished": true,
+		"ReindexSearch":         true, "SaveContractTerms": true,
 		"DeleteContractTerms": true, "SaveRoutine": true, "DeleteRoutine": true,
 		"ApplyRoutine": true, "ApplyAllRoutines": true, "CopyDay": true,
 		"CopyWeek": true, "MoveEntries": true, "MoveExpenses": true,
@@ -598,7 +611,7 @@ var strangerReads = map[string]bool{
 	"Projects": true, "Project": true, "Assignments": true, "Assignment": true,
 	"RecentAssignments": true, "QuickStart": true, "Day": true, "Week": true,
 	"Month": true, "BudgetReportFor": true, "ApprovalReportFor": true,
-	"Summarise": true,
+	"Summarise": true, "YearOverview": true,
 	// Instance presentation with the reader's own overlaid: the same
 	// settings the page shell already reads for every user, carrying nothing
 	// that belongs to a project.

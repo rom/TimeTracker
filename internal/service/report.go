@@ -246,6 +246,11 @@ type EntryFilter struct {
 	CustomerID   int64
 	ProjectID    int64
 	AssignmentID int64
+	// AllUsers asks for everybody's records rather than the actor's own, which
+	// is what every other path defaults to. Authorised separately, and the
+	// project scope still applies on top. Set by the backup, which has to
+	// carry what it says it carries.
+	AllUsers     bool
 	BillableOnly bool
 	Limit        int
 	// UserID narrows to one person. Zero means "the acting user"; a manager or
@@ -338,6 +343,24 @@ func (s *Service) entryAudience(ctx context.Context, filter EntryFilter) (int64,
 			return 0, store.Scope{}, notFoundFor(err)
 		}
 		subjectID = filter.UserID
+	}
+	// Everybody's, rather than one person's. Asked for explicitly and
+	// authorised explicitly: the scope below still applies, so a manager gets
+	// their projects' work and not the instance's.
+	//
+	// This exists because a backup had no way to say it. Every personal record
+	// type defaulted to the actor's own, so an administrator's backup of a
+	// two-person instance contained one person's hours while the file declared
+	// its scope "everything" - which is the exact failure the completeness
+	// work was about, hiding in the one place its tests used a single-user
+	// fixture.
+	if filter.AllUsers {
+		if err := s.authz.Can(ctx, auth.ActionView, auth.Resource{
+			Type: "time_entry", ProjectID: filter.ProjectID, CustomerID: filter.CustomerID,
+		}); err != nil {
+			return 0, store.Scope{}, notFoundFor(err)
+		}
+		subjectID = 0
 	}
 
 	scope, err := s.effectiveScope(ctx)

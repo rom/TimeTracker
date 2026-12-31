@@ -88,6 +88,16 @@ type Backup struct {
 	// two are credentials, which a backup file should not multiply; the third
 	// is append-only and belongs with the operational log; the last two are
 	// about one person's browser on one afternoon.
+	// People is the roster the records are attributed to: enough of each
+	// person to say whose time an hour was, and nothing that could sign in as
+	// them.
+	//
+	// Added because a round-trip between two installations showed that a
+	// multi-person instance collapsed everybody's time onto whoever restored
+	// it. That did not merely lose information, it asserted something false -
+	// and it defeated the main reason to hand the file to somebody else, which
+	// is for them to invoice from it.
+	People        []BackupPerson     `json:"people,omitempty"`
 	Tags          []BackupTag        `json:"tags,omitempty"`
 	ContractTerms []BackupTerms      `json:"contract_terms,omitempty"`
 	BillingRuns   []BackupBillingRun `json:"billing_runs,omitempty"`
@@ -128,6 +138,8 @@ type BackupAttachment struct {
 // the frozen billing figures so a restored expense is still worth what it was
 // worth rather than being recomputed against today's rules.
 type BackupExpense struct {
+	// Person is whose claim this is. See BackupEntry.Person.
+	Person        string `json:"person,omitempty"`
 	Customer      string `json:"customer"`
 	Project       string `json:"project"`
 	SpentOn       string `json:"spent_on"`
@@ -163,6 +175,12 @@ type BackupScope struct {
 // another instance, and restoring by id would either collide with existing
 // records or silently attach work to the wrong customer.
 type BackupEntry struct {
+	// Person is whose time this is and EnteredBy who wrote it down, both by
+	// display name, resolved against this file's people on restore. Empty in a
+	// file written before attribution travelled, which restores as it always
+	// did - to whoever is restoring.
+	Person     string     `json:"person,omitempty"`
+	EnteredBy  string     `json:"entered_by,omitempty"`
 	Customer   string     `json:"customer"`
 	Project    string     `json:"project"`
 	Assignment string     `json:"assignment"`
@@ -188,6 +206,28 @@ type BackupEntry struct {
 	// BillingRun names the run this entry went out on, by the key in this
 	// file's billing_runs. Empty means it has not been billed.
 	BillingRun string `json:"billing_run,omitempty"`
+}
+
+// BackupPerson is somebody a record is attributed to.
+//
+// Deliberately not an account. There is no password hash here, no session and
+// no OIDC subject, and a person restored from one of these is created
+// inactive: a backup file multiplying credentials is the thing the omissions
+// above exist to prevent, and carrying a name is a different act from carrying
+// a way in. An administrator who wants the person to be able to sign in gives
+// them a password on the users screen, which is where that decision belongs.
+//
+// Email is the identity a restore matches on, because a display name is not
+// unique and people change theirs. It may be empty in a local-mode instance,
+// which has one user and no accounts at all; then the display name is all
+// there is, and all that is needed.
+type BackupPerson struct {
+	Name  string `json:"name"`
+	Email string `json:"email,omitempty"`
+	Role  string `json:"role,omitempty"`
+	// TimeZone is carried because it decides which local day an hour falls in,
+	// and a restored timesheet read in the wrong zone shows the wrong days.
+	TimeZone string `json:"time_zone,omitempty"`
 }
 
 // BackupTag is one tag in the vocabulary.
@@ -245,6 +285,9 @@ type BackupBillingRun struct {
 // restored as the restoring user's, the same convention entries follow, and a
 // public holiday is the instance's and belongs to nobody.
 type BackupAbsence struct {
+	// Person is whose absence this is, except for an instance-wide one, which
+	// is nobody's. See BackupEntry.Person.
+	Person     string `json:"person,omitempty"`
 	Kind       string `json:"kind"`
 	StartsOn   string `json:"starts_on"`
 	EndsOn     string `json:"ends_on"`
@@ -294,6 +337,8 @@ type BackupRoutine struct {
 // approved week unlocks and becomes editable again - which is the week lock
 // undone by the recovery path rather than by anybody deciding.
 type BackupPeriod struct {
+	// Person is whose week this is. See BackupEntry.Person.
+	Person           string     `json:"person,omitempty"`
 	WeekStart        string     `json:"week_start"`
 	Status           string     `json:"status"`
 	SubmittedAt      *time.Time `json:"submitted_at,omitempty"`
@@ -399,6 +444,10 @@ func (s *Service) CreateBackup(ctx context.Context, opts BackupOptions) (Backup,
 		To:         opts.To,
 		CustomerID: opts.CustomerID,
 		ProjectID:  opts.ProjectID,
+		// Everybody's, not the backing-up user's own. Without this an
+		// administrator's backup of a two-person instance held one person's
+		// hours while declaring its scope "everything".
+		AllUsers: true,
 		// A backup is not a screen: no limit, because a truncated backup is
 		// worse than a slow one.
 		Limit: 0,
@@ -408,6 +457,8 @@ func (s *Service) CreateBackup(ctx context.Context, opts BackupOptions) (Backup,
 	}
 	for _, entry := range entries {
 		backup.TimeEntries = append(backup.TimeEntries, BackupEntry{
+			Person:          entry.UserName,
+			EnteredBy:       entry.EnteredByName,
 			Customer:        entry.CustomerName,
 			Project:         entry.ProjectName,
 			Assignment:      entry.AssignmentName,
@@ -430,12 +481,14 @@ func (s *Service) CreateBackup(ctx context.Context, opts BackupOptions) (Backup,
 	expenses, err := s.Expenses(ctx, ExpenseFilter{
 		From: opts.From, To: opts.To,
 		CustomerID: opts.CustomerID, ProjectID: opts.ProjectID,
+		AllUsers: true,
 	})
 	if err != nil {
 		return Backup{}, err
 	}
 	for _, expense := range expenses {
 		backup.Expenses = append(backup.Expenses, BackupExpense{
+			Person:   expense.UserName,
 			Customer: expense.CustomerName, Project: expense.ProjectName,
 			SpentOn: expense.SpentOn, Category: expense.Category,
 			Description: expense.Description, AmountMinor: expense.AmountMinor,
@@ -472,16 +525,29 @@ func (s *Service) CreateBackup(ctx context.Context, opts BackupOptions) (Backup,
 //
 // The instance's - tags, contract terms, billing runs, public holidays - travel
 // whole. A person's - their routines, their weeks' submission state, their own
-// leave - travel as the backing-up person's and come back as the restoring
-// person's, which is the convention the entries already set: a restore
-// attributes what it writes to whoever runs it. That makes a backup a
-// single-person document in a multi-person instance, which was true before
-// this and is now at least true of the same set of records throughout.
+// leave - travel with the person they belong to, and are collected for
+// everybody rather than for the backing-up user.
+//
+// That last part is a correction. Each of these used to be read as the actor's
+// own, which made a backup a single-person document in a multi-person instance
+// - an administrator's backup of a two-person team held one person's hours
+// while the file declared its scope "everything". The old comment here said so
+// and treated it as the convention the entries set; it was a bug in all of
+// them, and the entries had it too.
 func (s *Service) collectTheRest(ctx context.Context, backup *Backup, opts BackupOptions, entries []domain.TimeEntry) error {
-	actor, err := auth.MustUser(ctx)
-	if err != nil {
+	// Nothing here is read as the actor any more: every personal record type
+	// is collected for everybody, which is what a backup declaring its scope
+	// "everything" has to mean. The identity check stays, because a caller
+	// with no user has no business building one.
+	if _, err := auth.MustUser(ctx); err != nil {
 		return err
 	}
+
+	// The roster, so the records' attribution means something on the other
+	// side. Everybody named by anything in the file, rather than every account
+	// in the instance: a backup narrowed to one customer should not carry the
+	// whole staff list.
+	backup.People = s.rosterFor(ctx, backup)
 
 	tags, err := s.TagsForAdmin(ctx)
 	if err != nil {
@@ -574,20 +640,24 @@ func (s *Service) collectTheRest(ctx context.Context, backup *Backup, opts Backu
 	if to.IsZero() {
 		to = s.now().AddDate(5, 0, 0)
 	}
-	absences, err := s.db.ListAbsences(ctx, actor.ID,
+	// Everybody's leave, not the backing-up user's own - and
+	// ListAbsencesForEveryone was already here, used by the calendar, so this
+	// was a missing call rather than a missing query.
+	absences, err := s.db.ListAbsencesForEveryone(ctx,
 		from.Format("2006-01-02"), to.Format("2006-01-02"))
 	if err != nil {
 		return err
 	}
 	for _, absence := range absences {
 		backup.Absences = append(backup.Absences, BackupAbsence{
-			Kind: string(absence.Kind), StartsOn: absence.StartsOn,
+			Person: absence.UserName,
+			Kind:   string(absence.Kind), StartsOn: absence.StartsOn,
 			EndsOn: absence.EndsOn, Note: absence.Note,
 			Everybodys: absence.Kind.Everybodys(),
 		})
 	}
 
-	routines, err := s.Routines(ctx, false)
+	routines, err := s.db.ListRoutinesForEveryone(ctx)
 	if err != nil {
 		return err
 	}
@@ -603,12 +673,13 @@ func (s *Service) collectTheRest(ctx context.Context, backup *Backup, opts Backu
 		})
 	}
 
-	periods, err := s.db.ListPeriodsForUser(ctx, actor.ID, 0)
+	periods, err := s.db.ListPeriodsForEveryone(ctx)
 	if err != nil {
 		return err
 	}
 	for _, period := range periods {
 		carried := BackupPeriod{
+			Person:    period.UserName,
 			WeekStart: period.WeekStart, Status: string(period.Status),
 			Note: period.Note, SubmittedSeconds: period.SubmittedSeconds,
 		}
@@ -878,11 +949,16 @@ func archiveReadme(backup Backup, encrypted bool) string {
 	// make true.
 	fmt.Fprintf(&out, "          %d tags, %d sets of contract terms, %d billing runs,\n",
 		len(backup.Tags), len(backup.ContractTerms), len(backup.BillingRuns))
-	fmt.Fprintf(&out, "          %d absences, %d fees, %d routines, %d submitted weeks\n\n",
+	fmt.Fprintf(&out, "          %d absences, %d fees, %d routines, %d submitted weeks,\n",
 		len(backup.Absences), len(backup.Fees), len(backup.Routines), len(backup.Periods))
+	fmt.Fprintf(&out, "          %d people the records are attributed to\n\n",
+		len(backup.People))
 	out.WriteString(
-		"Not carried: accounts and their passwords, sessions, the audit trail.\n" +
-			"A restore attributes what it writes to whoever runs it.\n\n")
+		"Not carried: passwords, sessions, the audit trail. The people listed\n" +
+			"above are names, not accounts: restoring one creates somebody who\n" +
+			"cannot sign in until an administrator gives them a password.\n" +
+			"A record whose person is not in that list is attributed to whoever\n" +
+			"runs the restore, which the restore reports.\n\n")
 
 	if encrypted {
 		out.WriteString(
@@ -916,6 +992,9 @@ type RestoreResult struct {
 	Fees          int
 	Routines      int
 	Periods       int
+	// People counts those added so their records keep their attribution. Each
+	// is inactive and has no password: a name, not a way in.
+	People int
 	// Skipped counts records that were already present. A high number here is
 	// normal and expected when restoring a file that overlaps existing data.
 	Skipped int
@@ -1093,7 +1172,14 @@ func (s *Service) restoreDocument(ctx context.Context, document []byte) (Restore
 	// below have been created.
 	result := RestoreResult{pendingAttachments: backup.Attachments}
 
-	// Catalogue first, and by name: ids from another instance mean nothing here.
+	// The roster first, so every record below can be attributed to the person
+	// it belongs to rather than to whoever is restoring.
+	people, err := s.restorePeople(ctx, backup, &result)
+	if err != nil {
+		return result, err
+	}
+
+	// Catalogue next, and by name: ids from another instance mean nothing here.
 	customerIDs, err := s.restoreCustomers(ctx, backup, &result)
 	if err != nil {
 		return result, err
@@ -1114,15 +1200,21 @@ func (s *Service) restoreDocument(ctx context.Context, document []byte) (Restore
 	if err != nil {
 		return result, err
 	}
-	if err := s.restoreEntries(ctx, backup, assignmentIDs, runIDs, &result); err != nil {
+	// Every name the file attributes something to, that the roster could not
+	// resolve. Reported once here rather than once per record: four thousand
+	// identical problems is not a report, and the fallback - the restoring
+	// user - is the same for all of them.
+	reportUnresolvedAttribution(backup, people, &result)
+
+	if err := s.restoreEntries(ctx, backup, assignmentIDs, runIDs, people, &result); err != nil {
 		return result, err
 	}
-	if err := s.restoreExpenses(ctx, backup, projectIDs, &result); err != nil {
+	if err := s.restoreExpenses(ctx, backup, projectIDs, people, &result); err != nil {
 		return result, err
 	}
 	// A person's own records last: they refer to the assignments above and to
 	// nothing that refers back to them.
-	if err := s.restorePersonalRecords(ctx, backup, assignmentIDs, &result); err != nil {
+	if err := s.restorePersonalRecords(ctx, backup, assignmentIDs, people, &result); err != nil {
 		return result, err
 	}
 
@@ -1173,6 +1265,13 @@ func (s *Service) restoreCustomers(ctx context.Context, backup Backup, result *R
 		created, err := s.CreateCustomer(ctx, domain.Customer{
 			Name: c.Name, Code: c.Code, Currency: c.Currency,
 			ColourKey: c.ColourKey, Icon: c.Icon, Notes: c.Notes, RateMinor: c.RateMinor,
+			// The client information an export header is addressed with. A
+			// restored instance that lost the point of contact would produce
+			// documents addressed to nobody, and the customer is exactly the
+			// record it belongs to.
+			ContactName: c.ContactName, ContactEmail: c.ContactEmail,
+			ContactPhone: c.ContactPhone, BillingAddress: c.BillingAddress,
+			Reference: c.Reference,
 		})
 		if err != nil {
 			result.Problems = append(result.Problems,
@@ -1268,7 +1367,7 @@ func (s *Service) restoreAssignments(ctx context.Context, backup Backup, project
 // instant: two entries at the same second on the same assignment for the same
 // person are the same entry, and restoring a file twice must not double
 // somebody's week.
-func (s *Service) restoreEntries(ctx context.Context, backup Backup, assignmentIDs, runIDs map[string]int64, result *RestoreResult) error {
+func (s *Service) restoreEntries(ctx context.Context, backup Backup, assignmentIDs, runIDs, people map[string]int64, result *RestoreResult) error {
 	actor, err := auth.MustUser(ctx)
 	if err != nil {
 		return err
@@ -1297,8 +1396,14 @@ func (s *Service) restoreEntries(ctx context.Context, backup Backup, assignmentI
 		}
 
 		entry := domain.TimeEntry{
-			UserID: actor.ID, EnteredBy: actor.ID, AssignmentID: assignmentID,
-			StartedAt: e.StartedAt, EndedAt: e.EndedAt, DurationSeconds: e.Seconds,
+			// Whose time it is, and who wrote it down. Both resolved from
+			// the file's roster, falling back to the restoring user with the
+			// fallback reported once rather than per entry.
+			UserID:    personOr(people, e.Person, actor.ID),
+			EnteredBy: personOr(people, e.EnteredBy, actor.ID),
+
+			AssignmentID: assignmentID,
+			StartedAt:    e.StartedAt, EndedAt: e.EndedAt, DurationSeconds: e.Seconds,
 			Note: e.Note, Billable: e.Billable, TimeZone: e.TimeZone,
 			Status:              domain.EntryStatus(e.Status),
 			RoundingRuleApplied: e.RoundingRule, BillableSeconds: e.BillableSeconds,
@@ -1571,7 +1676,7 @@ func feeKey(customer, project, chargedOn string, amountMinor int64) string {
 // They come back as the restoring person's, which is the convention the
 // entries already set. See collectTheRest for why, and for what that means in
 // a multi-person instance.
-func (s *Service) restorePersonalRecords(ctx context.Context, backup Backup, assignmentIDs map[string]int64, result *RestoreResult) error {
+func (s *Service) restorePersonalRecords(ctx context.Context, backup Backup, assignmentIDs, people map[string]int64, result *RestoreResult) error {
 	actor, err := auth.MustUser(ctx)
 	if err != nil {
 		return err
@@ -1600,9 +1705,10 @@ func (s *Service) restorePersonalRecords(ctx context.Context, backup Backup, ass
 				CreatedBy: actor.ID, CreatedAt: now,
 			}
 			// A public holiday belongs to the instance and so to nobody; any
-			// other leave is the restoring person's.
+			// other leave belongs to the person it was recorded for, resolved
+			// from the file's roster and falling back to the restoring user.
 			if !absence.Kind.Everybodys() {
-				absence.UserID = actor.ID
+				absence.UserID = personOr(people, carried.Person, actor.ID)
 			}
 			if err := absence.Validate(); err != nil {
 				result.Problems = append(result.Problems, fmt.Sprintf("leave was invalid: %s", err))
@@ -1684,7 +1790,7 @@ func (s *Service) restorePersonalRecords(ctx context.Context, backup Backup, ass
 			continue
 		}
 		period := domain.TimesheetPeriod{
-			UserID: actor.ID, WeekStart: carried.WeekStart, Status: status,
+			UserID: personOr(people, carried.Person, actor.ID), WeekStart: carried.WeekStart, Status: status,
 			Note: carried.Note, SubmittedSeconds: carried.SubmittedSeconds,
 		}
 		if carried.SubmittedAt != nil {
@@ -1714,7 +1820,7 @@ func absenceKey(kind, from, to string) string {
 // description and amount. Two identical receipts on one day are
 // indistinguishable and restore as one, which is the safer error - the
 // alternative doubles somebody's expense claim every time they restore.
-func (s *Service) restoreExpenses(ctx context.Context, backup Backup, projectIDs map[string]int64, result *RestoreResult) error {
+func (s *Service) restoreExpenses(ctx context.Context, backup Backup, projectIDs, people map[string]int64, result *RestoreResult) error {
 	if len(backup.Expenses) == 0 {
 		return nil
 	}
@@ -1747,8 +1853,10 @@ func (s *Service) restoreExpenses(ctx context.Context, backup Backup, projectIDs
 		}
 
 		expense := domain.Expense{
-			UserID: actor.ID, EnteredBy: actor.ID, ProjectID: projectID,
-			SpentOn: e.SpentOn, Category: e.Category, Description: e.Description,
+			UserID:    personOr(people, e.Person, actor.ID),
+			EnteredBy: personOr(people, e.Person, actor.ID),
+			ProjectID: projectID,
+			SpentOn:   e.SpentOn, Category: e.Category, Description: e.Description,
 			AmountMinor: e.AmountMinor, Currency: e.Currency,
 			Billable: e.Billable, Reimbursable: e.Reimbursable,
 			MarkupPercent: e.MarkupPercent, QuantityMilli: e.QuantityMilli,
@@ -2056,4 +2164,224 @@ func assignmentKey(customer, project, assignment string) string {
 
 func entryKey(assignmentID int64, started time.Time) string {
 	return fmt.Sprintf("%d\x00%d", assignmentID, started.UTC().Unix())
+}
+
+// rosterFor is everybody the file's records are attributed to.
+//
+// Built from the records themselves rather than from the account list, so a
+// backup narrowed to one customer carries the people who worked for that
+// customer and not the whole staff. Best-effort on the account lookup: a name
+// with no account behind it still belongs in the roster, because an entry
+// refers to it, and a roster entry with nothing but a name is exactly what a
+// local-mode instance has.
+func (s *Service) rosterFor(ctx context.Context, backup *Backup) []BackupPerson {
+	named := map[string]bool{}
+	note := func(name string) {
+		if strings.TrimSpace(name) != "" {
+			named[name] = true
+		}
+	}
+	for _, entry := range backup.TimeEntries {
+		note(entry.Person)
+		note(entry.EnteredBy)
+	}
+	for _, expense := range backup.Expenses {
+		note(expense.Person)
+	}
+	for _, absence := range backup.Absences {
+		note(absence.Person)
+	}
+	for _, period := range backup.Periods {
+		note(period.Person)
+	}
+	if len(named) == 0 {
+		return nil
+	}
+
+	// The details, where there is an account to read them from. Listed once
+	// rather than looked up per name: an instance has few users and a backup
+	// can have many thousands of entries.
+	details := map[string]domain.User{}
+	if users, err := s.db.ListUsers(ctx); err == nil {
+		for _, user := range users {
+			details[user.DisplayName] = user
+		}
+	}
+
+	roster := make([]BackupPerson, 0, len(named))
+	for name := range named {
+		person := BackupPerson{Name: name}
+		if user, ok := details[name]; ok {
+			person.Email = user.Email
+			person.Role = string(user.Role)
+			person.TimeZone = user.TimeZone
+		}
+		roster = append(roster, person)
+	}
+	// Sorted, so two backups of the same instance are the same bytes.
+	sort.Slice(roster, func(a, b int) bool { return roster[a].Name < roster[b].Name })
+	return roster
+}
+
+// ------------------------------------------------------------ attribution --
+
+// restorePeople resolves the file's roster to this instance's users.
+//
+// Matched on email first, because a display name is not unique and people
+// change theirs, then on display name for a file from a local-mode instance
+// that has no accounts at all.
+//
+// Somebody with no match is created: a person record with no password hash, no
+// session and no OIDC subject, inactive, who cannot sign in. That distinction
+// is the whole of why this is allowed at all - the omissions listed on Backup
+// exist so a backup file does not multiply credentials, and carrying a name is
+// a different act from carrying a way in. An administrator who wants them to
+// sign in gives them a password on the users screen, which is where that
+// decision belongs.
+//
+// Returns a map from the file's display name to a user id. A name it could not
+// resolve is absent, and the records fall back to the restoring user with the
+// problem reported - never silently.
+func (s *Service) restorePeople(ctx context.Context, backup Backup, result *RestoreResult) (map[string]int64, error) {
+	people := map[string]int64{}
+	if len(backup.People) == 0 {
+		return people, nil
+	}
+
+	existing, err := s.db.ListUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byEmail := map[string]domain.User{}
+	byName := map[string]domain.User{}
+	for _, user := range existing {
+		if user.Email != "" {
+			byEmail[strings.ToLower(user.Email)] = user
+		}
+		byName[user.DisplayName] = user
+	}
+
+	for _, carried := range backup.People {
+		if strings.TrimSpace(carried.Name) == "" {
+			continue
+		}
+		if carried.Email != "" {
+			if user, ok := byEmail[strings.ToLower(carried.Email)]; ok {
+				people[carried.Name] = user.ID
+				continue
+			}
+		}
+		if user, ok := byName[carried.Name]; ok {
+			people[carried.Name] = user.ID
+			continue
+		}
+
+		created, err := s.db.CreateUser(ctx, domain.User{
+			DisplayName: carried.Name,
+			Email:       carried.Email,
+			Role:        roleOr(carried.Role),
+			TimeZone:    timeZoneOr(carried.TimeZone),
+			Theme:       "light",
+			// Inactive and credential-less: a name, not a way in.
+			Active: false,
+		})
+		if err != nil {
+			// Not fatal. An instance that refuses the new person still wants
+			// the hours, attributed to the restoring user and reported as
+			// such, rather than no restore at all.
+			result.Problems = append(result.Problems, fmt.Sprintf(
+				"%q could not be added, so their records are attributed to you: %s",
+				carried.Name, err))
+			continue
+		}
+		people[carried.Name] = created.ID
+		result.People++
+		result.Problems = append(result.Problems, fmt.Sprintf(
+			"%q was added as an inactive person so their records keep their "+
+				"attribution; give them a password on the users screen if they "+
+				"should be able to sign in", carried.Name))
+	}
+	return people, nil
+}
+
+// personOr resolves a carried name to a user id, falling back to the actor.
+//
+// The fallback is reported by the caller rather than here, once per file
+// rather than once per entry: four thousand identical problems is not a
+// report.
+func personOr(people map[string]int64, name string, actor int64) int64 {
+	if id, ok := people[name]; ok && id != 0 {
+		return id
+	}
+	return actor
+}
+
+// timeZoneOr defaults a restored person's zone.
+//
+// UTC rather than the restoring user's own: a zone decides which local day an
+// hour falls in, and guessing wrong silently moves somebody's days. UTC is
+// what the entries themselves carry when they say nothing.
+func timeZoneOr(zone string) string {
+	if zone == "" {
+		return "UTC"
+	}
+	return zone
+}
+
+// roleOr reduces a carried role to one this application knows.
+//
+// A member by default, which is the least that can do anything: a file naming
+// a role this version does not have should not restore somebody as an
+// administrator by accident.
+func roleOr(role string) domain.Role {
+	switch domain.Role(role) {
+	case domain.RoleAdmin, domain.RoleManager, domain.RoleMember, domain.RoleClient:
+		return domain.Role(role)
+	default:
+		return domain.RoleMember
+	}
+}
+
+// reportUnresolvedAttribution names the people a restore could not place.
+//
+// Their records still come back, attributed to whoever is restoring, which is
+// the only honest fallback available: refusing the hours would lose more than
+// misplacing them. But it must be said, because an hour in the wrong person's
+// timesheet is a figure somebody will invoice from.
+func reportUnresolvedAttribution(backup Backup, people map[string]int64, result *RestoreResult) {
+	unresolved := map[string]bool{}
+	consider := func(name string) {
+		if strings.TrimSpace(name) == "" {
+			return
+		}
+		if _, ok := people[name]; !ok {
+			unresolved[name] = true
+		}
+	}
+	for _, entry := range backup.TimeEntries {
+		consider(entry.Person)
+		consider(entry.EnteredBy)
+	}
+	for _, expense := range backup.Expenses {
+		consider(expense.Person)
+	}
+	for _, absence := range backup.Absences {
+		consider(absence.Person)
+	}
+	for _, period := range backup.Periods {
+		consider(period.Person)
+	}
+	if len(unresolved) == 0 {
+		return
+	}
+
+	names := make([]string, 0, len(unresolved))
+	for name := range unresolved {
+		names = append(names, strconv.Quote(name))
+	}
+	sort.Strings(names)
+	result.Problems = append(result.Problems, fmt.Sprintf(
+		"the records of %s are attributed to you, because this file does not "+
+			"say who they are - a backup written before attribution travelled "+
+			"carries the hours without the names", strings.Join(names, ", ")))
 }

@@ -123,6 +123,21 @@ type Customer struct {
 	// RateMinor is the customer-level default hourly rate in minor units, used
 	// when neither the assignment nor the project sets one. 0 means "no default".
 	RateMinor int64
+	// The client information an export header is addressed with. A property of
+	// the relationship rather than of one document, which is why it is stored
+	// here; a single export can still override any of it, for the stand-in
+	// signing while somebody is on leave.
+	//
+	// Nothing here is required. A customer recorded in a hurry has a name and
+	// nothing else, and an export header simply leaves out what it does not
+	// know rather than printing an empty label.
+	ContactName    string
+	ContactEmail   string
+	ContactPhone   string
+	BillingAddress string
+	// Reference is whatever the client's accounts department needs to match
+	// the document to a purchase order.
+	Reference string
 	// HasTerms says whether any dated contract terms exist for this customer,
 	// so a listing can badge one that bills differently from the rest. The terms
 	// themselves are their own records now, because they are dated and can also
@@ -147,6 +162,26 @@ func (c Customer) Validate() error {
 	}
 	if c.Currency != "" && len(c.Currency) != 3 {
 		return invalid("currency must be a three-letter ISO-4217 code, got %q", c.Currency)
+	}
+	// The contact details are bounded, not validated for shape. An email is
+	// not checked against a pattern on purpose: these are printed on a
+	// document for a human to read, never sent to, and a client whose address
+	// is "accounts, extension 4" should not be rejected by a regular
+	// expression written for RFC 5322.
+	for _, field := range []struct {
+		name  string
+		value string
+		max   int
+	}{
+		{"contact name", c.ContactName, 200},
+		{"contact email", c.ContactEmail, 320},
+		{"contact phone", c.ContactPhone, 60},
+		{"billing address", c.BillingAddress, 500},
+		{"reference", c.Reference, 100},
+	} {
+		if len(field.value) > field.max {
+			return invalid("%s is too long (max %d)", field.name, field.max)
+		}
 	}
 	return nil
 }
@@ -209,8 +244,18 @@ type Assignment struct {
 	RateMinor       int64 // 0 means inherit from the project
 	SortOrder       int64
 	Favourite       bool
-	ArchivedAt      *time.Time
-	CreatedAt       time.Time
+	// FinishedOn is the day the work ended, as an ISO date, or empty while it
+	// is still going.
+	//
+	// Separate from ArchivedAt, which says when the assignment stopped
+	// appearing in pickers. The two are usually set together at year end but
+	// answer different questions: whether the work is over is a fact about the
+	// work, and whether it still shows in a picker is a decision about the
+	// interface. An assignment can be finished and still listed while its last
+	// invoice goes out.
+	FinishedOn string
+	ArchivedAt *time.Time
+	CreatedAt  time.Time
 
 	// Denormalised for display; populated by the joining queries.
 	ProjectName  string

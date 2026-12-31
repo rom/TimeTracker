@@ -44,9 +44,20 @@ func WriteMarkdown(w io.Writer, report Report) error {
 	}
 	out.WriteString("**Generated:** " + report.GeneratedAt.Format("2006-01-02 15:04") + " UTC\n\n")
 
+	// The client information, as its own block of bold labels: the same shape
+	// as the lines above, so a reader does not meet two conventions in one
+	// document.
+	for _, field := range report.Header.Fields() {
+		out.WriteString("**" + escapeMarkdown(field.Label) + ":** " +
+			escapeMarkdown(field.Value) + "  \n")
+	}
+	if !report.Header.Empty() {
+		out.WriteString("\n")
+	}
+
 	withAmounts := len(report.Totals.AmountsByCurrency) > 0
 
-	for _, group := range groupLines(report.Lines) {
+	for _, group := range groupLines(report.Lines, report.Order) {
 		out.WriteString("## " + escapeMarkdown(group.label) + "\n\n")
 
 		header := []string{"Date", "Assignment", "Description", "Hours"}

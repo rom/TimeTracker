@@ -45,13 +45,29 @@ func WriteXLSX(w io.Writer, report Report) error {
 		return err
 	}
 
+	// The client information goes on a sheet of its own rather than in rows
+	// above the table. Rows above would shift every cell reference, push the
+	// totals row down and break the autoFilter range - and would put prose in
+	// the first rows of a sheet somebody opens to sum a column. A second sheet
+	// leaves the data exactly as it was and is the shape a reader expects.
+	//
+	// Omitted entirely when there is nothing to say, so an export without
+	// client information produces the same workbook it produced before this
+	// existed.
+	withHeader := !report.Header.Empty()
+
 	parts := []struct{ name, content string }{
-		{"[Content_Types].xml", xlsxContentTypes},
+		{"[Content_Types].xml", xlsxContentTypesFor(withHeader)},
 		{"_rels/.rels", xlsxRootRels},
-		{"xl/workbook.xml", xlsxWorkbook},
-		{"xl/_rels/workbook.xml.rels", xlsxWorkbookRels},
+		{"xl/workbook.xml", xlsxWorkbookFor(withHeader)},
+		{"xl/_rels/workbook.xml.rels", xlsxWorkbookRelsFor(withHeader)},
 		{"xl/styles.xml", xlsxStyles},
 		{"xl/worksheets/sheet1.xml", sheet},
+	}
+	if withHeader {
+		parts = append(parts, struct{ name, content string }{
+			"xl/worksheets/sheet2.xml", xlsxHeaderSheet(report.Header),
+		})
 	}
 
 	for _, part := range parts {
@@ -382,3 +398,68 @@ const xlsxStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
        refuse. Six lines to not be the package that is almost right. -->
   <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`
+
+// ------------------------------------------------- the client-information sheet --
+
+// xlsxHeaderSheet renders the client information as a two-column sheet.
+//
+// Label in the first column, value in the second, one field per row, in the
+// order Header.Fields gives - the same order the document formats print, so a
+// reader who has both in front of them sees one document.
+func xlsxHeaderSheet(header Header) string {
+	var out strings.Builder
+	out.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`)
+	out.WriteString(`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`)
+	// Wide enough for an address without wrapping it.
+	out.WriteString(`<cols><col min="1" max="1" width="16" customWidth="1"/>` +
+		`<col min="2" max="2" width="52" customWidth="1"/></cols>`)
+	out.WriteString(`<sheetData>`)
+
+	for n, field := range header.Fields() {
+		row := n + 1
+		fmt.Fprintf(&out, `<row r="%d">`, row)
+		// The label in the bold style, so the two columns read as a definition
+		// list rather than as data.
+		writeInlineString(&out, cellRef(0, row), styleBoldText, field.Label)
+		writeInlineString(&out, cellRef(1, row), styleDefault, field.Value)
+		out.WriteString(`</row>`)
+	}
+
+	out.WriteString(`</sheetData></worksheet>`)
+	return out.String()
+}
+
+// xlsxContentTypesFor declares the parts, with or without the second sheet.
+func xlsxContentTypesFor(withHeader bool) string {
+	if !withHeader {
+		return xlsxContentTypes
+	}
+	return strings.Replace(xlsxContentTypes,
+		`<Override PartName="/xl/styles.xml"`,
+		`<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`+
+			"\n  "+`<Override PartName="/xl/styles.xml"`, 1)
+}
+
+// xlsxWorkbookFor lists the sheets, with or without the second.
+func xlsxWorkbookFor(withHeader bool) string {
+	if !withHeader {
+		return xlsxWorkbook
+	}
+	return strings.Replace(xlsxWorkbook,
+		`<sheet name="Time" sheetId="1" r:id="rId1"/></sheets>`,
+		`<sheet name="Time" sheetId="1" r:id="rId1"/>`+
+			`<sheet name="Details" sheetId="2" r:id="rId3"/></sheets>`, 1)
+}
+
+// xlsxWorkbookRelsFor points at the second sheet when there is one.
+//
+// rId3 rather than rId2, because rId2 is already the stylesheet: a workbook
+// whose relationship ids collide opens as a repair prompt.
+func xlsxWorkbookRelsFor(withHeader bool) string {
+	if !withHeader {
+		return xlsxWorkbookRels
+	}
+	return strings.Replace(xlsxWorkbookRels, "</Relationships>",
+		`  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>`+
+			"\n</Relationships>", 1)
+}

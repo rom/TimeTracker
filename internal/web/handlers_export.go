@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -96,9 +97,8 @@ func (s *Server) handleExportView(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user, _ := auth.UserFrom(r.Context())
-	meta := s.exportMeta(form, filter, user)
-	report := export.NewReport(meta.Title, meta.From, meta.To,
-		meta.TimeZone, meta.User, entries, s.svc.Now())
+	meta := s.exportMeta(r, form, filter, user)
+	report := export.NewReport(meta, entries, s.svc.Now())
 
 	// Into a buffer, so a failure half way through is an error page rather than
 	// half a document under a 200.
@@ -158,8 +158,8 @@ var maxViewedExportRows = 5000
 
 // exportMeta is the heading a report carries, built once so the download and
 // the inline view cannot disagree about the period they cover.
-func (s *Server) exportMeta(form entryFilterForm, filter service.EntryFilter,
-	user domain.User) export.Meta {
+func (s *Server) exportMeta(r *http.Request, form entryFilterForm,
+	filter service.EntryFilter, user domain.User) export.Meta {
 	title := fmt.Sprintf("Time report %s to %s", form.From, form.To)
 	if scope := form.scopeName(); scope != "" {
 		title = fmt.Sprintf("%s · %s to %s", scope, form.From, form.To)
@@ -171,7 +171,26 @@ func (s *Server) exportMeta(form entryFilterForm, filter service.EntryFilter,
 		To:          filter.To,
 		TimeZone:    user.TimeZone,
 		User:        user.DisplayName,
+		Order:       form.Order,
+		Header:      form.Header,
 	}
+}
+
+// exportOrder is the direction this one export's days run in.
+//
+// The query string if it says, the instance default otherwise. Anything
+// unrecognised degrades to ascending rather than erroring, as every other
+// presentation choice read from a URL does.
+func (s *Server) exportOrder(r *http.Request) export.Order {
+	if asked := r.URL.Query().Get("order"); asked != "" {
+		return export.Order(asked).OrDefault()
+	}
+	settings, err := s.svc.Settings(r.Context())
+	if err != nil {
+		// A settings read that failed is not a reason to refuse a download.
+		return export.OrderAscending
+	}
+	return export.Order(settings.TimesheetOrder).OrDefault()
 }
 
 // scopeName is what the filter narrows to, in words, or empty for everything.
@@ -199,19 +218,77 @@ func (f entryFilterForm) scopeName() string {
 // rather than refused: an export is about the entries, and a missing word in
 // its filename is not a reason to withhold the file.
 func (s *Server) nameTheScope(r *http.Request, form *entryFilterForm) {
-	if form.CustomerID != 0 {
-		if customer, err := s.svc.Customer(r.Context(), form.CustomerID); err == nil {
-			form.CustomerName = customer.Name
+	// The customer whose client information addresses the document. The
+	// filter may name it directly, or name a project or assignment that
+	// belongs to one - a timesheet for one assignment is still addressed to
+	// the client who is paying for it.
+	customerID := form.CustomerID
+	rate := int64(0)
+	currency := ""
+
+	if form.AssignmentID != 0 {
+		if assignment, err := s.svc.Assignment(r.Context(), form.AssignmentID); err == nil {
+			form.AssignmentName = assignment.Name
+			if customerID == 0 {
+				customerID = assignment.CustomerID
+			}
+			rate, currency = assignment.RateMinor, assignment.Currency
 		}
 	}
 	if form.ProjectID != 0 {
 		if project, err := s.svc.Project(r.Context(), form.ProjectID); err == nil {
 			form.ProjectName = project.Name
+			if customerID == 0 {
+				customerID = project.CustomerID
+			}
+			// Only as a fallback: the assignment's own rate is the more
+			// specific one, and rate resolution runs from the narrowest
+			// outwards.
+			if rate == 0 {
+				rate, currency = project.RateMinor, project.Currency
+			}
 		}
 	}
-	if form.AssignmentID != 0 {
-		if assignment, err := s.svc.Assignment(r.Context(), form.AssignmentID); err == nil {
-			form.AssignmentName = assignment.Name
+	if customerID != 0 {
+		if customer, err := s.svc.Customer(r.Context(), customerID); err == nil {
+			if form.CustomerID != 0 {
+				form.CustomerName = customer.Name
+			}
+			if rate == 0 {
+				rate, currency = customer.RateMinor, customer.Currency
+			}
+			form.Header = export.Header{
+				Customer:  customer.Name,
+				Contact:   customer.ContactName,
+				Email:     customer.ContactEmail,
+				Phone:     customer.ContactPhone,
+				Address:   customer.BillingAddress,
+				Reference: customer.Reference,
+			}
+		}
+	}
+	if rate > 0 {
+		form.Header.Rate = domain.Money{Minor: rate, Currency: currency}.String() + "/h"
+	}
+
+	// What the customer's own record says, kept so that exportQuery can tell
+	// an override from a stored value and carry only the difference.
+	form.StoredHeader = form.Header
+
+	// And the overrides, for one export: the stand-in signing while somebody
+	// is on leave, or a reference that differs for this one invoice. Read
+	// after the stored values so they win, and only when present - an absent
+	// parameter must leave the stored value alone rather than blank it.
+	for param, target := range map[string]*string{
+		"contact":   &form.Header.Contact,
+		"email":     &form.Header.Email,
+		"phone":     &form.Header.Phone,
+		"address":   &form.Header.Address,
+		"reference": &form.Header.Reference,
+		"rate":      &form.Header.Rate,
+	} {
+		if r.URL.Query().Has(param) {
+			*target = r.URL.Query().Get(param)
 		}
 	}
 }
@@ -240,14 +317,24 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	filter.Limit, filter.Offset = 0, 0
 
 	user, _ := auth.UserFrom(r.Context())
-	meta := s.exportMeta(form, filter, user)
+	meta := s.exportMeta(r, form, filter, user)
 
 	// The document formats group by customer and project, which means the last
 	// row read can belong to the first block written - so they have to hold the
 	// whole report. Refused above a stated size rather than attempted: a PDF of
 	// two hundred thousand lines is not a document anybody wants, and running
 	// out of memory is a worse way to find that out than being told.
-	if !format.Streams() || !filter.Streamable() {
+	// Newest-first cannot stream. The streamed path reads rows in the order
+	// the store returns them, ascending, and folds the elapsed total with
+	// domain.UnionAccumulator in a single pass over them - which is only
+	// correct for ascending intervals. Reversing would mean holding the whole
+	// report, which is the thing streaming exists to avoid.
+	//
+	// So a descending export takes the collected path instead, where the
+	// lines are reversed after the arithmetic. That path is bounded and says
+	// so when a report is too large, which is a better answer than quietly
+	// ignoring the order that was asked for.
+	if !format.Streams() || !filter.Streamable() || meta.Order.Descending() {
 		s.writeCollectedExport(w, r, format, filter, meta, form)
 		return
 	}
@@ -305,8 +392,7 @@ func (s *Server) writeCollectedExport(w http.ResponseWriter, r *http.Request,
 		s.fail(w, r, err)
 		return
 	}
-	report := export.NewReport(meta.Title, meta.From, meta.To,
-		meta.TimeZone, meta.User, entries, s.svc.Now())
+	report := export.NewReport(meta, entries, s.svc.Now())
 
 	w.Header().Set("Content-Type", format.ContentType())
 	w.Header().Set("Content-Disposition", contentDisposition(exportFilename(form, format)))
@@ -399,6 +485,60 @@ func (f entryFilterForm) ExportURL(format export.Format) template.URL {
 // of saving it, carrying the whole filter for the same reason ExportURL does.
 func (f entryFilterForm) ViewURL(format export.Format) template.URL {
 	return template.URL("/export/" + string(format) + "/view?" + f.exportQuery())
+}
+
+// HiddenFields renders the filter as hidden inputs, for a GET form that must
+// not lose it.
+//
+// The header override form is a GET form so its result is a link somebody can
+// copy or bookmark. That means every other parameter has to be resubmitted,
+// or pressing Apply would silently widen the preview to the default range.
+//
+// Built from the same query string the export links use, minus the header
+// parameters the form itself carries - otherwise each would appear twice and
+// the stale hidden copy could win. Every name and value is escaped through
+// html/template's own escaper rather than concatenated, because a tag or a
+// search string can contain a quote.
+func (f entryFilterForm) HiddenFields() template.HTML {
+	// Without the overrides: the form's own inputs supply those.
+	bare := f
+	bare.Header = f.StoredHeader
+
+	query, err := url.ParseQuery(bare.exportQuery())
+	if err != nil {
+		// exportQuery built it from url.Values, so this cannot happen; an
+		// empty set of hidden fields is still safer than a panic.
+		return ""
+	}
+
+	names := make([]string, 0, len(query))
+	for name := range query {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	var out strings.Builder
+	for _, name := range names {
+		for _, value := range query[name] {
+			out.WriteString(`<input type="hidden" name="`)
+			template.HTMLEscape(&out, []byte(name))
+			out.WriteString(`" value="`)
+			template.HTMLEscape(&out, []byte(value))
+			out.WriteString(`">`)
+		}
+	}
+	return template.HTML(out.String())
+}
+
+// OrderURL is this preview with the days running the other way.
+//
+// It carries the whole filter, as the export links do, so switching direction
+// does not quietly widen or narrow what the preview is about. The order is
+// forced rather than read from the form, because this is the control that
+// sets it.
+func (f entryFilterForm) OrderURL(order string) template.URL {
+	f.Order = export.Order(order).OrDefault()
+	return template.URL("/export/preview?" + f.exportQuery())
 }
 
 // PageURL is the link to another page of the same filter.
@@ -510,6 +650,27 @@ func (f entryFilterForm) exportQuery() string {
 	}
 	if f.Kind != "" {
 		values.Set("kind", f.Kind)
+	}
+	// Only when it differs from the default, so an ordinary link stays as
+	// short as it was.
+	if f.Order.Descending() {
+		values.Set("order", string(f.Order))
+	}
+	// The header overrides, so the download links carry what the preview was
+	// shown with. Only the ones that differ from the customer's own stored
+	// details: otherwise every link would carry the whole letterhead, and a
+	// later correction on the customer would not reach a bookmarked link.
+	for param, pair := range map[string][2]string{
+		"contact":   {f.Header.Contact, f.StoredHeader.Contact},
+		"email":     {f.Header.Email, f.StoredHeader.Email},
+		"phone":     {f.Header.Phone, f.StoredHeader.Phone},
+		"address":   {f.Header.Address, f.StoredHeader.Address},
+		"reference": {f.Header.Reference, f.StoredHeader.Reference},
+		"rate":      {f.Header.Rate, f.StoredHeader.Rate},
+	} {
+		if pair[0] != pair[1] {
+			values.Set(param, pair[0])
+		}
 	}
 	if f.Query != "" {
 		values.Set("q", f.Query)

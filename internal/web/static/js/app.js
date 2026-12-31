@@ -462,6 +462,24 @@
   /* --------------------------------------------------- go to a date ---- */
 
   /*
+   * The print button.
+   *
+   * A button rather than a link, because printing is a browser action and not
+   * a destination: a link would offer a right-click menu full of things it
+   * cannot do. The page prints perfectly well from the browser's own menu
+   * without this, which is the point - the button is a convenience over a
+   * stylesheet, not the only way in.
+   */
+  function initPrintButtons() {
+    var buttons = document.querySelectorAll("[data-print]");
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].addEventListener("click", function () {
+        window.print();
+      });
+    }
+  }
+
+  /*
    * Submit the header's date jump as soon as a date is chosen.
    *
    * The form works without this - it has a Go button, because a control that
@@ -994,6 +1012,7 @@
       ["paste", initPaste],
       ["help", initHelp],
       ["go to date", initGoToDate],
+      ["print", initPrintButtons],
       ["billable default", initBillableDefault],
       ["shortcuts", initShortcuts],
       ["timeline", initTimeline],

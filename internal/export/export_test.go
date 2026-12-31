@@ -56,7 +56,10 @@ func sampleReport(t *testing.T) Report {
 		},
 	}
 
-	return NewReport("Time report", start, start.AddDate(0, 0, 1), "UTC", "Test User", entries, now)
+	return NewReport(Meta{
+		Title: "Time report", From: start, To: start.AddDate(0, 0, 1),
+		TimeZone: "UTC", User: "Test User",
+	}, entries, now)
 }
 
 // TestReportExcludesPendingFromTotals is the export-layer half of ASR-008: a

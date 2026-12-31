@@ -93,8 +93,14 @@ func TestACustomerForAClient(t *testing.T) {
 			"RateMinor": "the negotiated rate is the whole point of the role",
 			"HasTerms":  "a badge saying the account bills differently is a small leak but a leak",
 		},
+		// The client information is the client's own: their contact, their
+		// address, their purchase-order reference. There is nothing to hide
+		// from the person it describes, and a client screen that showed a
+		// different address from the one on their invoice would be the
+		// confusing thing.
 		[]string{"ID", "Name", "Code", "Currency", "ColourKey", "Icon",
-			"ArchivedAt", "CreatedAt"})
+			"ContactName", "ContactEmail", "ContactPhone", "BillingAddress",
+			"Reference", "ArchivedAt", "CreatedAt"})
 }
 
 // TestACustomerForAColleagueWhoMayNotSeeMoney.
@@ -108,7 +114,8 @@ func TestACustomerForAColleagueWhoMayNotSeeMoney(t *testing.T) {
 			"RateMinor": "ADR-0008 gives a member own rates only",
 		},
 		[]string{"ID", "Name", "Code", "Currency", "ColourKey", "Icon", "Notes",
-			"HasTerms", "ArchivedAt", "CreatedAt"})
+			"ContactName", "ContactEmail", "ContactPhone", "BillingAddress",
+			"Reference", "HasTerms", "ArchivedAt", "CreatedAt"})
 }
 
 // TestAProjectWithoutItsCommercialTerms.
@@ -144,7 +151,9 @@ func TestAnAssignmentWithoutItsRate(t *testing.T) {
 		},
 		[]string{"ID", "ProjectID", "Name", "Code", "ColourKey", "Icon",
 			"BillableDefault", "SortOrder", "Favourite", "ArchivedAt",
-			"CreatedAt", "ProjectName", "CustomerID", "CustomerName", "Currency"})
+			"CreatedAt", "ProjectName", "CustomerID", "CustomerName", "Currency",
+			"FinishedOn",
+		})
 }
 
 // TestAnEntryForAClient.

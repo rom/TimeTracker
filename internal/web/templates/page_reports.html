@@ -62,7 +62,15 @@
               <td class="cell-total">{{$.Printer.FormatDuration .BillableSeconds}}</td>
               {{if $report.Money}}
                 <td class="cell-total">
-                  {{if .Currency}}{{$.Printer.FormatMoney .AmountMinor .Currency}}{{end}}
+                  {{/* A row whose money spans currencies is not a figure. A
+                       month or a person crosses customers, so it can; printing
+                       the sum under whichever currency came first states a
+                       number that is true of nothing. */}}
+                  {{if .Mixed}}
+                    {{$.T "reports.mixed"}}
+                  {{else if .Currency}}
+                    {{$.Printer.FormatMoney .AmountMinor .Currency}}
+                  {{end}}
                 </td>
               {{end}}
               <td class="cell-share">
