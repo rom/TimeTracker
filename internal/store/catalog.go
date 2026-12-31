@@ -121,6 +121,7 @@ func scanUser(row rowScanner) (domain.User, error) {
 // The HasTerms flag is a correlated EXISTS rather than a join, so a customer
 // with fifty dated revisions still produces one row.
 const customerColumns = `id, name, code, currency, colour_key, icon, notes, rate_minor,
+	contact_name, contact_email, contact_phone, billing_address, reference,
 	EXISTS (SELECT 1 FROM contract_terms t
 	         WHERE t.scope = 'customer' AND t.scope_id = customers.id),
 	archived_at, created_at`
@@ -144,9 +145,13 @@ func (db *DB) CreateCustomer(ctx context.Context, c domain.Customer) (domain.Cus
 func CreateCustomerTx(ctx context.Context, db Execer, c domain.Customer) (domain.Customer, error) {
 	now := time.Now()
 	res, err := db.ExecContext(ctx, `
-		INSERT INTO customers (name, code, currency, colour_key, icon, notes, rate_minor, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.Name, c.Code, c.Currency, c.ColourKey, c.Icon, c.Notes, c.RateMinor, formatTime(now))
+		INSERT INTO customers (name, code, currency, colour_key, icon, notes, rate_minor,
+		       contact_name, contact_email, contact_phone, billing_address, reference,
+		       created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.Name, c.Code, c.Currency, c.ColourKey, c.Icon, c.Notes, c.RateMinor,
+		c.ContactName, c.ContactEmail, c.ContactPhone, c.BillingAddress, c.Reference,
+		formatTime(now))
 	if err != nil {
 		return domain.Customer{}, fmt.Errorf("create customer: %w", err)
 	}
@@ -168,9 +173,12 @@ func (db *DB) UpdateCustomer(ctx context.Context, c domain.Customer) error {
 func UpdateCustomerTx(ctx context.Context, db Execer, c domain.Customer) error {
 	res, err := db.ExecContext(ctx, `
 		UPDATE customers SET name = ?, code = ?, currency = ?, colour_key = ?, icon = ?,
-		       notes = ?, rate_minor = ?
+		       notes = ?, rate_minor = ?, contact_name = ?, contact_email = ?,
+		       contact_phone = ?, billing_address = ?, reference = ?
 		WHERE id = ?`,
-		c.Name, c.Code, c.Currency, c.ColourKey, c.Icon, c.Notes, c.RateMinor, c.ID)
+		c.Name, c.Code, c.Currency, c.ColourKey, c.Icon, c.Notes, c.RateMinor,
+		c.ContactName, c.ContactEmail, c.ContactPhone, c.BillingAddress, c.Reference,
+		c.ID)
 	if err != nil {
 		return fmt.Errorf("update customer: %w", err)
 	}
@@ -263,7 +271,9 @@ func scanCustomer(row rowScanner) (domain.Customer, error) {
 	var createdAt string
 	var hasTerms int
 	err := row.Scan(&c.ID, &c.Name, &c.Code, &c.Currency, &c.ColourKey, &c.Icon,
-		&c.Notes, &c.RateMinor, &hasTerms, &archivedAt, &createdAt)
+		&c.Notes, &c.RateMinor,
+		&c.ContactName, &c.ContactEmail, &c.ContactPhone, &c.BillingAddress, &c.Reference,
+		&hasTerms, &archivedAt, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Customer{}, ErrNotFound
 	}

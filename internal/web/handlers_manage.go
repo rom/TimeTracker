@@ -64,6 +64,21 @@ func (s *Server) handleUpdateCustomer(w http.ResponseWriter, r *http.Request) {
 	if r.Form.Has("notes") {
 		existing.Notes = r.FormValue("notes")
 	}
+	// The client information an export header is addressed with, read the same
+	// guarded way and for the same reason: a form that does not render these
+	// must not blank them, and the edit screen that does render them must be
+	// able to clear one.
+	for field, target := range map[string]*string{
+		"contact_name":    &existing.ContactName,
+		"contact_email":   &existing.ContactEmail,
+		"contact_phone":   &existing.ContactPhone,
+		"billing_address": &existing.BillingAddress,
+		"reference":       &existing.Reference,
+	} {
+		if r.Form.Has(field) {
+			*target = strings.TrimSpace(r.FormValue(field))
+		}
+	}
 
 	if err := s.svc.UpdateCustomer(r.Context(), existing); err != nil {
 		s.fail(w, r, err)

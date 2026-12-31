@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -171,6 +172,7 @@ func (s *Server) exportMeta(r *http.Request, form entryFilterForm,
 		TimeZone:    user.TimeZone,
 		User:        user.DisplayName,
 		Order:       form.Order,
+		Header:      form.Header,
 	}
 }
 
@@ -216,19 +218,77 @@ func (f entryFilterForm) scopeName() string {
 // rather than refused: an export is about the entries, and a missing word in
 // its filename is not a reason to withhold the file.
 func (s *Server) nameTheScope(r *http.Request, form *entryFilterForm) {
-	if form.CustomerID != 0 {
-		if customer, err := s.svc.Customer(r.Context(), form.CustomerID); err == nil {
-			form.CustomerName = customer.Name
+	// The customer whose client information addresses the document. The
+	// filter may name it directly, or name a project or assignment that
+	// belongs to one - a timesheet for one assignment is still addressed to
+	// the client who is paying for it.
+	customerID := form.CustomerID
+	rate := int64(0)
+	currency := ""
+
+	if form.AssignmentID != 0 {
+		if assignment, err := s.svc.Assignment(r.Context(), form.AssignmentID); err == nil {
+			form.AssignmentName = assignment.Name
+			if customerID == 0 {
+				customerID = assignment.CustomerID
+			}
+			rate, currency = assignment.RateMinor, assignment.Currency
 		}
 	}
 	if form.ProjectID != 0 {
 		if project, err := s.svc.Project(r.Context(), form.ProjectID); err == nil {
 			form.ProjectName = project.Name
+			if customerID == 0 {
+				customerID = project.CustomerID
+			}
+			// Only as a fallback: the assignment's own rate is the more
+			// specific one, and rate resolution runs from the narrowest
+			// outwards.
+			if rate == 0 {
+				rate, currency = project.RateMinor, project.Currency
+			}
 		}
 	}
-	if form.AssignmentID != 0 {
-		if assignment, err := s.svc.Assignment(r.Context(), form.AssignmentID); err == nil {
-			form.AssignmentName = assignment.Name
+	if customerID != 0 {
+		if customer, err := s.svc.Customer(r.Context(), customerID); err == nil {
+			if form.CustomerID != 0 {
+				form.CustomerName = customer.Name
+			}
+			if rate == 0 {
+				rate, currency = customer.RateMinor, customer.Currency
+			}
+			form.Header = export.Header{
+				Customer:  customer.Name,
+				Contact:   customer.ContactName,
+				Email:     customer.ContactEmail,
+				Phone:     customer.ContactPhone,
+				Address:   customer.BillingAddress,
+				Reference: customer.Reference,
+			}
+		}
+	}
+	if rate > 0 {
+		form.Header.Rate = domain.Money{Minor: rate, Currency: currency}.String() + "/h"
+	}
+
+	// What the customer's own record says, kept so that exportQuery can tell
+	// an override from a stored value and carry only the difference.
+	form.StoredHeader = form.Header
+
+	// And the overrides, for one export: the stand-in signing while somebody
+	// is on leave, or a reference that differs for this one invoice. Read
+	// after the stored values so they win, and only when present - an absent
+	// parameter must leave the stored value alone rather than blank it.
+	for param, target := range map[string]*string{
+		"contact":   &form.Header.Contact,
+		"email":     &form.Header.Email,
+		"phone":     &form.Header.Phone,
+		"address":   &form.Header.Address,
+		"reference": &form.Header.Reference,
+		"rate":      &form.Header.Rate,
+	} {
+		if r.URL.Query().Has(param) {
+			*target = r.URL.Query().Get(param)
 		}
 	}
 }
@@ -427,6 +487,49 @@ func (f entryFilterForm) ViewURL(format export.Format) template.URL {
 	return template.URL("/export/" + string(format) + "/view?" + f.exportQuery())
 }
 
+// HiddenFields renders the filter as hidden inputs, for a GET form that must
+// not lose it.
+//
+// The header override form is a GET form so its result is a link somebody can
+// copy or bookmark. That means every other parameter has to be resubmitted,
+// or pressing Apply would silently widen the preview to the default range.
+//
+// Built from the same query string the export links use, minus the header
+// parameters the form itself carries - otherwise each would appear twice and
+// the stale hidden copy could win. Every name and value is escaped through
+// html/template's own escaper rather than concatenated, because a tag or a
+// search string can contain a quote.
+func (f entryFilterForm) HiddenFields() template.HTML {
+	// Without the overrides: the form's own inputs supply those.
+	bare := f
+	bare.Header = f.StoredHeader
+
+	query, err := url.ParseQuery(bare.exportQuery())
+	if err != nil {
+		// exportQuery built it from url.Values, so this cannot happen; an
+		// empty set of hidden fields is still safer than a panic.
+		return ""
+	}
+
+	names := make([]string, 0, len(query))
+	for name := range query {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	var out strings.Builder
+	for _, name := range names {
+		for _, value := range query[name] {
+			out.WriteString(`<input type="hidden" name="`)
+			template.HTMLEscape(&out, []byte(name))
+			out.WriteString(`" value="`)
+			template.HTMLEscape(&out, []byte(value))
+			out.WriteString(`">`)
+		}
+	}
+	return template.HTML(out.String())
+}
+
 // OrderURL is this preview with the days running the other way.
 //
 // It carries the whole filter, as the export links do, so switching direction
@@ -552,6 +655,22 @@ func (f entryFilterForm) exportQuery() string {
 	// short as it was.
 	if f.Order.Descending() {
 		values.Set("order", string(f.Order))
+	}
+	// The header overrides, so the download links carry what the preview was
+	// shown with. Only the ones that differ from the customer's own stored
+	// details: otherwise every link would carry the whole letterhead, and a
+	// later correction on the customer would not reach a bookmarked link.
+	for param, pair := range map[string][2]string{
+		"contact":   {f.Header.Contact, f.StoredHeader.Contact},
+		"email":     {f.Header.Email, f.StoredHeader.Email},
+		"phone":     {f.Header.Phone, f.StoredHeader.Phone},
+		"address":   {f.Header.Address, f.StoredHeader.Address},
+		"reference": {f.Header.Reference, f.StoredHeader.Reference},
+		"rate":      {f.Header.Rate, f.StoredHeader.Rate},
+	} {
+		if pair[0] != pair[1] {
+			values.Set(param, pair[0])
+		}
 	}
 	if f.Query != "" {
 		values.Set("q", f.Query)

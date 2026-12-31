@@ -375,3 +375,56 @@ func TestARestoredFeeKeepsItsInvoice(t *testing.T) {
 			len(candidates.Fees))
 	}
 }
+
+// TestARestoredCustomerKeepsWhoToAddressItTo.
+//
+// The client information an export header is addressed with - the point of
+// contact, the billing address, the purchase-order reference - travels with
+// the customer. An instance restored without it produces timesheets addressed
+// to nobody, and somebody edits every one by hand, which is how a wrong
+// reference reaches a client.
+func TestARestoredCustomerKeepsWhoToAddressItTo(t *testing.T) {
+	source := newFixture(t)
+
+	// A customer the target does not already have, so the restore creates it
+	// rather than skipping it. Restoring merges by name and leaves an existing
+	// record alone - which is the documented behaviour and the right one, but
+	// it means the fixture's own customer would prove nothing here.
+	if _, err := source.svc.CreateCustomer(source.ctx, domain.Customer{
+		Name: "Åkesson & Söner AB", Currency: "SEK",
+		ContactName: "Ingrid Åkesson", ContactEmail: "ingrid@example.com",
+		ContactPhone:   "+46 8 555 0100",
+		BillingAddress: "Box 12, 114 51 Stockholm", Reference: "PO-2026-4471",
+	}); err != nil {
+		t.Fatalf("create the customer: %v", err)
+	}
+
+	target, _ := restoreInto(t, source)
+
+	restored, err := target.svc.Customers(target.ctx, true)
+	if err != nil {
+		t.Fatalf("list customers: %v", err)
+	}
+	var got domain.Customer
+	for _, c := range restored {
+		if c.Name == "Åkesson & Söner AB" {
+			got = c
+		}
+	}
+	if got.ID == 0 {
+		t.Fatalf("the customer did not come back at all; %d came back", len(restored))
+	}
+
+	for _, field := range []struct{ name, want, got string }{
+		{"point of contact", "Ingrid Åkesson", got.ContactName},
+		{"contact email", "ingrid@example.com", got.ContactEmail},
+		{"contact phone", "+46 8 555 0100", got.ContactPhone},
+		{"billing address", "Box 12, 114 51 Stockholm", got.BillingAddress},
+		{"reference", "PO-2026-4471", got.Reference},
+	} {
+		if field.got != field.want {
+			t.Errorf("the %s did not survive the restore: got %q, want %q",
+				field.name, field.got, field.want)
+		}
+	}
+}

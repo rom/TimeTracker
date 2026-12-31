@@ -660,7 +660,15 @@ type entryFilterForm struct {
 	AssignmentName string
 	// Order is the direction this export's days run in, carried on the form so
 	// that the preview, the view links and the download links all agree.
-	Order        export.Order
+	Order export.Order
+	// Header is the client information the document is addressed with, filled
+	// in by nameTheScope from the filter's customer and overridable per
+	// export.
+	Header export.Header
+	// StoredHeader is what the customer's own record says, before this
+	// export's overrides were applied. Kept so a link carries only what was
+	// genuinely overridden rather than the whole letterhead.
+	StoredHeader export.Header
 	BillableOnly bool
 	// Tags and Query drive the search box; UseRegexp switches it from substring
 	// to regular expression. Kind narrows to work, overtime or travel.

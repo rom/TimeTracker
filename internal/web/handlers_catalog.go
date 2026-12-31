@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/rom/timetracker/internal/domain"
 	"github.com/rom/timetracker/internal/i18n"
@@ -55,6 +56,14 @@ func (s *Server) handleCreateCustomer(w http.ResponseWriter, r *http.Request) {
 		ColourKey: r.FormValue("colour_key"),
 		Icon:      r.FormValue("icon"),
 		RateMinor: rate,
+		// Blank on the quick-add form, which asks for a name and little else.
+		// Filled in later on the edit screen, where the export header's fields
+		// live together.
+		ContactName:    strings.TrimSpace(r.FormValue("contact_name")),
+		ContactEmail:   strings.TrimSpace(r.FormValue("contact_email")),
+		ContactPhone:   strings.TrimSpace(r.FormValue("contact_phone")),
+		BillingAddress: strings.TrimSpace(r.FormValue("billing_address")),
+		Reference:      strings.TrimSpace(r.FormValue("reference")),
 	})
 	if err != nil {
 		s.fail(w, r, err)

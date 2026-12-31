@@ -65,6 +65,17 @@ func WritePDF(w io.Writer, report Report) error {
 		fontRegular, 8, 0.5)
 	doc.space(18)
 
+	// The client information, when there is any. Above the rule, so it reads
+	// as part of the letterhead rather than as data; the label is drawn in
+	// grey and the value in black, so a reader's eye goes to the value.
+	if !report.Header.Empty() {
+		for _, field := range report.Header.Fields() {
+			doc.text(marginLeft, field.Label+": "+field.Value, fontRegular, 9, 0.35)
+			doc.space(12)
+		}
+		doc.space(6)
+	}
+
 	doc.line(marginLeft, marginLeft+contentWidth, 0.7, 0.8)
 	doc.space(16)
 

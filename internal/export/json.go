@@ -147,6 +147,16 @@ func WriteJSONStream(w io.Writer, stream Stream) error {
 			return err
 		}
 	}
+	// The client information, as a structured object rather than the label and
+	// value lines the document formats print: a consumer of this format wants
+	// the reference in a field it can read, not in prose. Omitted entirely
+	// when there is nothing to say, so SchemaVersion stays at 1.0 - a field
+	// that is merely added does not bump it.
+	if !meta.Header.Empty() {
+		if err := writeJSONField(w, "header", jsonHeaderOf(meta.Header), ",\n"); err != nil {
+			return err
+		}
+	}
 	if _, err := io.WriteString(w, `  "entries": [`); err != nil {
 		return err
 	}
@@ -255,4 +265,27 @@ func writeJSONField(w io.Writer, name string, value any, suffix string) error {
 		return err
 	}
 	return nil
+}
+
+// jsonHeader is the published shape of the client information.
+//
+// Its own type rather than export.Header, for the same reason jsonEntry is not
+// Line: the wire shape is a promise to whoever reads these files, and it
+// should not move because a field was renamed in Go.
+type jsonHeader struct {
+	Customer  string `json:"customer,omitempty"`
+	Contact   string `json:"contact,omitempty"`
+	Email     string `json:"email,omitempty"`
+	Phone     string `json:"phone,omitempty"`
+	Address   string `json:"address,omitempty"`
+	Reference string `json:"reference,omitempty"`
+	Rate      string `json:"rate,omitempty"`
+}
+
+// jsonHeaderOf converts the client information to its published shape.
+func jsonHeaderOf(h Header) jsonHeader {
+	return jsonHeader{
+		Customer: h.Customer, Contact: h.Contact, Email: h.Email,
+		Phone: h.Phone, Address: h.Address, Reference: h.Reference, Rate: h.Rate,
+	}
 }

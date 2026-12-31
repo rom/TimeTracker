@@ -186,6 +186,32 @@ the decision.
   grids have honoured it, but it was labelled only "first day of the week" -
   which leaves somebody to work out for themselves that Monday ends the week
   with the weekend and Saturday starts it with one. It now says so.
+* **An export is addressed to somebody.** A timesheet going to a client now
+  carries the client information it is addressed with: customer, point of
+  contact, email, phone, billing address, purchase-order reference and the
+  billing rate that applies. The period was always printed, so the header does
+  not repeat it.
+
+  The contact details are stored on the customer, because they are a property
+  of the relationship rather than of one document, and are editable on the
+  export preview for one document only - the stand-in approving while somebody
+  is on leave, a reference that differs for one invoice. Nothing typed there is
+  saved, and a link carries only the fields that genuinely differ from the
+  stored ones, so a later correction on the customer still reaches a bookmarked
+  link.
+
+  Where it appears differs by format, deliberately. PDF, DOCX and Markdown
+  print it as a letterhead block. JSON carries it as a structured object, since
+  a consumer wants the reference in a field rather than in prose; the schema
+  version stays at 1.0, because a field that is merely added does not bump it.
+  XLSX puts it on a second sheet called Details - rows above the table would
+  shift every cell reference, push the totals row down and break the autofilter.
+  **CSV carries no header at all**, on purpose and with a test that says so:
+  label lines above the column header would break every parser that reads these
+  files.
+
+  The rate is resolved from the narrowest level that sets one - assignment,
+  then project, then customer - matching how rate resolution already works.
 * **A compiled timesheet's days can run either way.** Oldest-first for a
   timesheet going to a client, newest-first for checking what was recorded last
   week. An instance default in Settings, overridable for one export from the

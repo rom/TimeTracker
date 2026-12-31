@@ -1455,6 +1455,17 @@ input[type="text"], input[type="date"], input[type="time"], select {
 /* The correction screen stacks its fields and labels them visibly. A row of
    bare inputs is fine for adding time in a hurry; it is the wrong shape for
    checking a value that is already wrong. */
+/* A full-width band inside a wrapping flex form, so a related group of fields
+   starts on its own line rather than trailing after the short ones. The
+   customer's client-information fields use it: they are a different kind of
+   fact from the colour and the code beside them, and reading them as one
+   block is the point. */
+.form-row-wide {
+  flex: 1 1 100%;
+  display: flex; gap: var(--gap-sm); flex-wrap: wrap; align-items: center;
+}
+.form-row-wide input { flex: 1 1 10rem; min-width: 0; }
+
 .entry-form-full { display: block; max-width: 34rem; }
 .entry-form-full .field { margin-bottom: var(--gap); }
 .entry-form-full .field label { display: block; margin-bottom: 3px; font-weight: 600; font-size: 0.9em; }

@@ -1173,6 +1173,13 @@ func (s *Service) restoreCustomers(ctx context.Context, backup Backup, result *R
 		created, err := s.CreateCustomer(ctx, domain.Customer{
 			Name: c.Name, Code: c.Code, Currency: c.Currency,
 			ColourKey: c.ColourKey, Icon: c.Icon, Notes: c.Notes, RateMinor: c.RateMinor,
+			// The client information an export header is addressed with. A
+			// restored instance that lost the point of contact would produce
+			// documents addressed to nobody, and the customer is exactly the
+			// record it belongs to.
+			ContactName: c.ContactName, ContactEmail: c.ContactEmail,
+			ContactPhone: c.ContactPhone, BillingAddress: c.BillingAddress,
+			Reference: c.Reference,
 		})
 		if err != nil {
 			result.Problems = append(result.Problems,

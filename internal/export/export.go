@@ -135,7 +135,74 @@ type Meta struct {
 	// Empty means ascending, so a zero Meta behaves as this package always
 	// did.
 	Order Order
+	// Header is the client information the document is addressed with. Zero
+	// means no header block, which is what every export produced before it
+	// existed.
+	Header Header
 }
+
+// Header is the client information a document is addressed with.
+//
+// A timesheet sent to a client is addressed to somebody: the person who
+// approves it, at the address it is billed to, under the reference their
+// accounts department matches it against. None of that was recorded anywhere,
+// so every export was edited by hand after it was produced - which is how a
+// wrong reference reaches a client.
+//
+// Every field is optional. A document leaves out what it does not know rather
+// than printing an empty label, which is what Fields is for.
+type Header struct {
+	Customer string
+	Contact  string
+	Email    string
+	Phone    string
+	Address  string
+	// Reference is whatever the client matches the document to a purchase
+	// order by.
+	Reference string
+	// Rate is the billing rate as it should read on the document, already
+	// formatted - "1250.00 SEK/h". A string rather than minor units and a
+	// currency, because this package renders what it is given and the caller
+	// is the one that knows which of the four rate levels applies.
+	Rate string
+}
+
+// HeaderField is one labelled line of a header block.
+type HeaderField struct {
+	Label string
+	Value string
+}
+
+// Fields are the header's lines that have something to say, in reading order.
+//
+// Returned as label/value pairs so that every format renders the same set in
+// the same order with one loop, rather than each writer deciding separately
+// which of seven fields to skip - which is six places for a new field to be
+// forgotten.
+//
+// The period is not here: every format already prints it, and a header that
+// repeated it would be saying the same thing twice.
+func (h Header) Fields() []HeaderField {
+	all := []HeaderField{
+		{"Customer", h.Customer},
+		{"Contact", h.Contact},
+		{"Email", h.Email},
+		{"Phone", h.Phone},
+		{"Address", h.Address},
+		{"Reference", h.Reference},
+		{"Rate", h.Rate},
+	}
+	fields := make([]HeaderField, 0, len(all))
+	for _, field := range all {
+		if strings.TrimSpace(field.Value) != "" {
+			fields = append(fields, field)
+		}
+	}
+	return fields
+}
+
+// Empty reports whether there is no header block to render.
+func (h Header) Empty() bool { return len(h.Fields()) == 0 }
 
 // Order is the direction a report's days run in.
 //

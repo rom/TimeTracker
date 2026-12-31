@@ -255,6 +255,27 @@
     {{end}}
   </select>
   <input type="text" name="icon" value="{{.Icon}}" size="3">
+
+  {{/* The client information an export header is addressed with.
+
+       On its own line, because it is a different kind of fact from the
+       colour and the code: those describe how the customer appears in this
+       application, these describe how a document addressed to them should
+       read. Every one is optional, and an export header leaves out what it
+       does not know rather than printing an empty label. */}}
+  <div class="form-row form-row-wide">
+    <input type="text" name="contact_name" value="{{.ContactName}}"
+           placeholder="{{$.T "admin.contactname"}}" aria-label="{{$.T "admin.contactname"}}">
+    <input type="email" name="contact_email" value="{{.ContactEmail}}"
+           placeholder="{{$.T "admin.contactemail"}}" aria-label="{{$.T "admin.contactemail"}}">
+    <input type="text" name="contact_phone" value="{{.ContactPhone}}" size="14"
+           placeholder="{{$.T "admin.contactphone"}}" aria-label="{{$.T "admin.contactphone"}}">
+    <input type="text" name="reference" value="{{.Reference}}" size="14"
+           placeholder="{{$.T "admin.reference"}}" aria-label="{{$.T "admin.reference"}}">
+    <input type="text" name="billing_address" value="{{.BillingAddress}}"
+           placeholder="{{$.T "admin.billingaddress"}}" aria-label="{{$.T "admin.billingaddress"}}">
+  </div>
+
   <button type="submit" class="btn btn-primary">{{$.T "action.save"}}</button>
   <a class="btn btn-quiet" href="/admin">{{$.T "action.cancel"}}</a>
 </form>

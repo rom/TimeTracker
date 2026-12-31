@@ -115,6 +115,39 @@
     </div>
     <p class="field-help">{{.T "export.preview.look.help"}}</p>
 
+    {{/* The client information the documents are addressed with.
+
+         Filled in from the customer's own record, and editable here for
+         these documents only - the stand-in approving while somebody is on
+         leave, or a reference that differs for this one invoice. Nothing
+         typed here is saved; the customer's record is edited from Admin.
+
+         A GET form, so the result is a link somebody can copy, bookmark or
+         send on - and so the download buttons below it carry the same
+         values. Only a field that actually differs from the stored one is
+         carried, which keeps an ordinary link short and lets a later
+         correction on the customer reach a bookmarked one. */}}
+    {{if .Filter.CustomerID}}
+      <h2 class="section-heading">{{.T "export.header.title"}}</h2>
+      <form class="entry-form" method="get" action="/export/preview">
+        {{.Filter.HiddenFields}}
+        <input type="text" name="contact" value="{{.Filter.Header.Contact}}"
+               placeholder="{{.T "admin.contactname"}}" aria-label="{{.T "admin.contactname"}}">
+        <input type="email" name="email" value="{{.Filter.Header.Email}}"
+               placeholder="{{.T "admin.contactemail"}}" aria-label="{{.T "admin.contactemail"}}">
+        <input type="text" name="phone" value="{{.Filter.Header.Phone}}" size="14"
+               placeholder="{{.T "admin.contactphone"}}" aria-label="{{.T "admin.contactphone"}}">
+        <input type="text" name="reference" value="{{.Filter.Header.Reference}}" size="14"
+               placeholder="{{.T "admin.reference"}}" aria-label="{{.T "admin.reference"}}">
+        <input type="text" name="address" value="{{.Filter.Header.Address}}"
+               placeholder="{{.T "admin.billingaddress"}}" aria-label="{{.T "admin.billingaddress"}}">
+        <input type="text" name="rate" value="{{.Filter.Header.Rate}}" size="14"
+               placeholder="{{.T "export.header.rate"}}" aria-label="{{.T "export.header.rate"}}">
+        <button type="submit" class="btn btn-quiet">{{.T "export.header.apply"}}</button>
+      </form>
+      <p class="field-help">{{.T "export.header.help"}}</p>
+    {{end}}
+
     {{/* Which way the days run. A link rather than a form control, so it
          carries the whole filter through the same query the export links are
          built from, and so the choice is visible in the URL somebody copies.
